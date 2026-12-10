@@ -20,6 +20,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 
 urlpatterns = [
+    path("", include("clinic.web_urls")),
     path('admin/', admin.site.urls),
     path('api/', include('clinic.urls')),
 ]

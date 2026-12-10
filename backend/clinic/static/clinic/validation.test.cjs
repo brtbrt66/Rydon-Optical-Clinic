@@ -1,0 +1,16 @@
+const assert = require('node:assert/strict');
+const { allowedEdit, validationMessage } = require('./validation.js');
+for (const input of ['09184490040', '09', '']) assert.equal(allowedEdit('phone', input), true);
+for (const input of ['091844900400', '09abc', '+639184490040', '０９１８４４９００４０']) assert.equal(allowedEdit('phone', input), false);
+assert.equal(validationMessage('phone', '09184490040', true), '');
+assert.notEqual(validationMessage('phone', '08184490040', true), '');
+assert.notEqual(validationMessage('phone', '0918449004', true), '');
+assert.notEqual(validationMessage('phone', '', true), '');
+assert.equal(validationMessage('phone', '', false), '');
+for (const input of ['-1', '1e3', '1.234', 'NaN']) assert.equal(allowedEdit('money', input), false);
+assert.equal(allowedEdit('money', '1234.50'), true);
+assert.notEqual(validationMessage('quantity', '0', true), '');
+assert.equal(validationMessage('stock', '0', true), '');
+assert.equal(validationMessage('adjustment', '-3', true), '');
+assert.notEqual(validationMessage('adjustment', '0', true), '');
+console.log('Browser input rule checks passed.');

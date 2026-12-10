@@ -23,6 +23,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import services
+from .validation import validated, checked_password
+from .serializers import (ProfileInput, CustomerInput, CustomerUpdateInput, LoginInput, PasswordInput, PasswordChangeInput, AppointmentInput, ChangeInput, StockInput, OrderInput, PaymentInput, PrescriptionInput)
 from .models import Appointment, AppointmentChange, CustomerRecord, Order, OrderItem, Payment, Prescription, Product, StockMovement, User
 from .serializers import (
     AppointmentChangeSerializer, AppointmentSerializer, CustomerRecordSerializer,
@@ -74,8 +76,9 @@ class LoginView(APIView):
     allowed_roles = []
 
     def post(self, request):
-        email = str(request.data.get("email", "")).strip().lower()
-        password = request.data.get("password", "")
+        data = validated(LoginInput, request.data)
+        email = data["email"].lower()
+        password = data["password"]
         user = authenticate(request, email=email, password=password)
         if not user or not user.is_active or user.role not in self.allowed_roles:
             raise ValidationError({"credentials": "Invalid credentials for this login."})
@@ -104,22 +107,21 @@ class MeView(APIView):
 
     def patch(self, request):
         user = request.user
-        for name in ["first_name", "last_name", "phone"]:
-            if name in request.data:
-                value = str(request.data[name]).strip()
-                if len(value) > (30 if name == "phone" else 150):
-                    raise ValidationError({name: "Value is too long."})
-                setattr(user, name, value)
-        user.save(update_fields=["first_name", "last_name", "phone"])
+        data = validated(ProfileInput, request.data)
+        for name, value in data.items():
+            setattr(user, name, value)
+        if data:
+            user.save(update_fields=list(data))
         return Response(UserSerializer(user).data)
 
 
 class ChangePasswordView(APIView):
     def post(self, request):
-        if not request.user.check_password(request.data.get("current_password", "")):
+        data = validated(PasswordChangeInput, request.data)
+        if not request.user.check_password(data["current_password"]):
             raise ValidationError({"current_password": "Incorrect password."})
-        password = request.data.get("new_password", "")
-        validate_password(password, request.user)
+        password = data["new_password"]
+        checked_password(password, request.user)
         request.user.set_password(password)
         request.user.save(update_fields=["password"])
         Token.objects.filter(user=request.user).delete()
@@ -147,8 +149,8 @@ class PasswordResetConfirmView(APIView):
             raise ValidationError({"token": "Invalid or expired reset link."})
         if not default_token_generator.check_token(user, token):
             raise ValidationError({"token": "Invalid or expired reset link."})
-        password = request.data.get("new_password", "")
-        validate_password(password, user)
+        password = validated(PasswordInput, request.data)["new_password"]
+        checked_password(password, user)
         user.set_password(password)
         user.save(update_fields=["password"])
         Token.objects.filter(user=user).delete()
@@ -192,20 +194,14 @@ class CustomersView(APIView):
         return Response(CustomerRecordSerializer(records, many=True).data)
 
     def post(self, request):
-        email = str(request.data.get("email", "")).strip().lower()
-        email_field = serializers.EmailField()
-        email = email_field.run_validation(email)
-        if User.objects.filter(email__iexact=email).exists():
-            raise ValidationError({"email": "An account with this email already exists."})
+        data = validated(CustomerInput, request.data)
+        notes = data.pop("notes", "")
         with transaction.atomic():
-            user = User(username=email, email=email, role=User.Role.CUSTOMER,
-                        first_name=str(request.data.get("first_name", ""))[:150],
-                        last_name=str(request.data.get("last_name", ""))[:150],
-                        phone=str(request.data.get("phone", ""))[:30])
+            user = User(username=data["email"], role=User.Role.CUSTOMER, **data)
             # An undisclosed random password keeps reset-by-email available.
             user.set_password(secrets.token_urlsafe(48))
             user.save()
-            record = CustomerRecord.objects.create(user=user, notes=str(request.data.get("notes", "")))
+            record = CustomerRecord.objects.create(user=user, notes=notes)
             services.audit(request.user, "customer_record_created", record)
         return Response(CustomerRecordSerializer(record).data, status=status.HTTP_201_CREATED)
 
@@ -218,23 +214,17 @@ class CustomerDetailView(APIView):
 
     def patch(self, request, pk):
         record = get_object_or_404(CustomerRecord.objects.select_related("user"), user_id=pk)
-        for key in ["first_name", "last_name", "phone"]:
-            if key in request.data:
-                val = str(request.data[key]).strip()
-                if len(val) > (30 if key == "phone" else 150):
-                    raise ValidationError({key: "Value is too long."})
-                setattr(record.user, key, val)
-        record.user.save(update_fields=["first_name", "last_name", "phone"])
-        if "is_active" in request.data:
-            if not isinstance(request.data["is_active"], bool):
-                raise ValidationError({"is_active": "Supply true or false."})
-            record.user.is_active = request.data["is_active"]
-            record.user.save(update_fields=["is_active"])
+        data = validated(CustomerUpdateInput, request.data)
+        with transaction.atomic():
+            for key in ["first_name", "last_name", "phone", "is_active"]:
+                if key in data:
+                    setattr(record.user, key, data[key])
+            record.user.save(update_fields=["first_name", "last_name", "phone", "is_active"])
             if not record.user.is_active:
                 Token.objects.filter(user=record.user).delete()
-        if "notes" in request.data:
-            record.notes = str(request.data["notes"])
-            record.save(update_fields=["notes", "updated_at"])
+            if "notes" in data:
+                record.notes = data["notes"]
+                record.save(update_fields=["notes", "updated_at"])
         services.audit(request.user, "customer_record_updated", record)
         return Response(CustomerRecordSerializer(record).data)
 
@@ -254,15 +244,18 @@ class AppointmentsView(APIView):
         return Response(AppointmentSerializer(appointments[:200], many=True).data)
 
     def post(self, request):
-        service = request.data.get("service", "")
-        start = serializers.DateTimeField().run_validation(request.data.get("starts_at"))
+        data = validated(AppointmentInput, request.data)
+        service = data["service"]
+        start = data["starts_at"]
         if team(request.user):
-            customer = get_object_or_404(User, pk=request.data.get("customer"), role=User.Role.CUSTOMER)
+            if "customer" not in data:
+                raise ValidationError({"customer": "Select a customer."})
+            customer = get_object_or_404(User, pk=data["customer"], role=User.Role.CUSTOMER)
             source = Appointment.Source.WALK_IN
         else:
             customer = request.user
             source = Appointment.Source.ONLINE
-        appointment = services.create_appointment(customer=customer, service=service, start=start, actor=request.user, source=source, note=str(request.data.get("note", "")))
+        appointment = services.create_appointment(customer=customer, service=service, start=start, actor=request.user, source=source, note=data["note"])
         return Response(AppointmentSerializer(appointment).data, status=status.HTTP_201_CREATED)
 
 
@@ -318,9 +311,8 @@ class AppointmentChangesView(APIView):
         appointment = get_object_or_404(Appointment, pk=pk)
         if not team(request.user) and appointment.customer_id != request.user.pk:
             raise Http404
-        proposed = request.data.get("proposed_start")
-        proposed = serializers.DateTimeField().run_validation(proposed) if proposed else None
-        change = services.request_appointment_change(appointment, kind=request.data.get("kind"), actor=request.user, proposed_start=proposed, reason=str(request.data.get("reason", "")))
+        data = validated(ChangeInput, request.data)
+        change = services.request_appointment_change(appointment, actor=request.user, **data)
         return Response(AppointmentChangeSerializer(change).data, status=status.HTTP_201_CREATED)
 
 
@@ -348,11 +340,9 @@ class PrescriptionsView(APIView):
     def post(self, request):
         if request.user.role != User.Role.OWNER:
             raise PermissionDenied()
-        appointment = get_object_or_404(Appointment, pk=request.data.get("appointment"))
-        finalize = request.data.get("finalize", False)
-        if not isinstance(finalize, bool):
-            raise ValidationError({"finalize": "Supply true or false."})
-        prescription = services.save_prescription(appointment=appointment, details=request.data.get("details"), actor=request.user, finalize=finalize)
+        data = validated(PrescriptionInput, request.data)
+        appointment = get_object_or_404(Appointment, pk=data.pop("appointment"))
+        prescription = services.save_prescription(appointment=appointment, actor=request.user, **data)
         return Response(PrescriptionSerializer(prescription).data, status=status.HTTP_201_CREATED)
 
 
@@ -407,19 +397,8 @@ class StockView(APIView):
 
     def post(self, request, pk):
         get_object_or_404(Product, pk=pk)
-        raw = request.data.get("delta")
-        try:
-            if isinstance(raw, bool) or str(int(raw)) != str(raw):
-                raise ValueError
-            delta = int(raw)
-        except (ValueError, TypeError):
-            raise ValidationError({"delta": "Use a nonzero whole-number quantity."})
-        reason = request.data.get("reason")
-        if reason not in [StockMovement.Reason.RECEIPT, StockMovement.Reason.ADJUSTMENT]:
-            raise ValidationError({"reason": "Use receipt or adjustment."})
-        if reason == StockMovement.Reason.RECEIPT and delta < 0:
-            raise ValidationError({"delta": "A receipt must add stock."})
-        movement = services.change_stock(product_id=pk, delta=delta, reason=reason, actor=request.user)
+        data = validated(StockInput, request.data)
+        movement = services.change_stock(product_id=pk, actor=request.user, **data)
         return Response(StockMovementSerializer(movement).data, status=status.HTTP_201_CREATED)
 
 
@@ -433,23 +412,10 @@ class OrdersView(APIView):
     def post(self, request):
         if not team(request.user):
             raise PermissionDenied()
-        customer = get_object_or_404(User, pk=request.data.get("customer"), role=User.Role.CUSTOMER)
-        items = request.data.get("items")
-        if not isinstance(items, list):
-            raise ValidationError({"items": "Supply a list of products and quantities."})
-        clean = []
-        for row in items:
-            if not isinstance(row, dict):
-                raise ValidationError({"items": "Each item needs a product and quantity."})
-            try:
-                product_id = int(row["product"])
-                quantity = int(row["quantity"])
-                if isinstance(row["quantity"], bool) or str(row["quantity"]) != str(quantity):
-                    raise ValueError
-            except (KeyError, TypeError, ValueError):
-                raise ValidationError({"items": "Use integer product IDs and quantities."})
-            clean.append({"product_id": product_id, "quantity": quantity})
-        order = services.create_order(customer=customer, item_data=clean, actor=request.user)
+        data = validated(OrderInput, request.data)
+        customer = get_object_or_404(User, pk=data["customer"], role=User.Role.CUSTOMER)
+        items = [{"product_id": row["product"], "quantity": row["quantity"]} for row in data["items"]]
+        order = services.create_order(customer=customer, item_data=items, actor=request.user)
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
 
@@ -473,11 +439,8 @@ class PaymentView(APIView):
 
     def post(self, request, pk):
         get_object_or_404(Order, pk=pk)
-        amount = serializers.DecimalField(max_digits=12, decimal_places=2).run_validation(request.data.get("amount"))
-        tendered = request.data.get("cash_tendered")
-        if tendered is not None:
-            tendered = serializers.DecimalField(max_digits=12, decimal_places=2).run_validation(tendered)
-        payment = services.record_payment(order_id=pk, amount=amount, method=request.data.get("method", ""), actor=request.user, cash_tendered=tendered, gcash_reference=str(request.data.get("gcash_reference", "")))
+        data = validated(PaymentInput, request.data)
+        payment = services.record_payment(order_id=pk, actor=request.user, **data)
         return Response(PaymentSerializer(payment).data, status=status.HTTP_201_CREATED)
 
 

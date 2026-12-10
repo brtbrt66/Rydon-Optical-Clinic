@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from django.conf import settings
+from .validation import phone_validator
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -17,7 +18,7 @@ class User(AbstractUser):
         OWNER = "owner", "Owner / optometrist"
 
     email = models.EmailField(unique=True)
-    phone = models.CharField(max_length=30, blank=True)
+    phone = models.CharField(max_length=30, blank=True, validators=[phone_validator])
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.CUSTOMER)
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username"]

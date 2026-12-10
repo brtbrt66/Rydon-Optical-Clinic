@@ -169,6 +169,8 @@ def change_stock(*, product_id, delta, reason, actor, order=None):
     if product.available_to_order:
         raise ValidationError("Prescription lenses are ordered after examination; they have no shelf stock.")
     new_balance = product.stock_quantity + delta
+    if new_balance > 2147483647:
+        raise ValidationError({"delta": "Stock quantity exceeds the supported limit."})
     if new_balance < 0:
         raise ValidationError({"delta": "Insufficient stock."})
     product.stock_quantity = new_balance
@@ -202,6 +204,8 @@ def create_order(*, customer, item_data, actor):
         if not product.available_to_order and product.stock_quantity < quantity:
             raise ValidationError({"items": f"Insufficient stock for {product.sku}."})
         total += product.price * quantity
+    if total > Decimal("9999999999.99"):
+        raise ValidationError({"items": "Order total exceeds the supported amount."})
     order = Order.objects.create(customer=customer, total=total, created_by=actor)
     for row in item_data:
         product = products[row["product_id"]]

@@ -1,6 +1,6 @@
 # Rydon Optical Clinic Django backend
 
-The first backend phase provides JSON APIs for customer accounts, staff and owner access, appointments, prescriptions, products, inventory, POS orders, payments, and reports. It contains no clinic customer records, sales spreadsheet, real products, passwords, or API keys. The static frontend preview in the repository is a separate design demonstration; it is **not yet connected** to these APIs.
+The first backend phase provides JSON APIs for customer accounts, staff and owner access, appointments, prescriptions, products, inventory, POS orders, payments, and reports. It contains no clinic customer records, sales spreadsheet, real products, passwords, or API keys. The Django application now includes functional customer registration, customer and team login, password reset, logout, and protected dashboard pages. The static preview in the repository root remains a separate design demonstration; the remaining operation screens still need frontend integration.
 
 ## Stack
 
@@ -54,3 +54,16 @@ python manage.py test clinic
 ```
 
 The automated tests use synthetic records. Production readiness still needs a MySQL environment, HTTPS, configured email, durable image storage, backups, proper rate limiting, and integration with the customer/team frontend. Do not import the real sales workbook into a public repository.
+
+
+## Browser pages and input validation
+
+Run the Django application to use `/login/`, `/register/`, `/clinic/login/`, `/forgot-password/`, `/account/`, and `/clinic/`. Clinic login is a direct URL only, with no link in public navigation. Browser accounts use Django sessions and CSRF protection; browser pages do not store API tokens. Customers, staff, and the owner are redirected to the correct dashboard. Only the owner can create staff accounts through the existing API. Password reset emails require SMTP configuration; development uses console email.
+
+Entered mobile numbers must be exactly 11 ASCII digits beginning with `09`; the optional phone field may remain blank. The registration form blocks letters and input beyond 11 digits. Both browser and API submissions are checked. Names allow spaces, punctuation and accented letters; no unnecessary letters-only rule is imposed.
+
+Email addresses, password strength and confirmation, required text fields, maximum text lengths, whole-number quantities, positive monetary values with two decimal places, stock limits, product photos, appointment times, and payment details are validated. Invalid updates are rejected before data is saved. Product photos must be JPEG, PNG or WebP and at most 5 MB. Target stock must meet the minimum. Payment references have a length limit; no invented GCash reference format is imposed. Prescription-specific numeric ranges remain deferred until the clinic approves its form.
+
+`clinic/static/clinic/validation.js` also provides reusable browser restrictions for the future POS/product forms. It is loaded on the Django pages; call `RydonValidation.init(container)` after adding dynamic form controls. Only fields with designated names or `data-validate` attributes receive numeric restrictions. Django always checks submitted values independently.
+
+Verification: 17 Django tests passed, covering workflows, invalid inputs, login roles, customer isolation, CSRF, registration, and password reset. `node clinic/static/clinic/validation.test.cjs` checks phone and numeric input rules. Login layout was inspected in the local browser. Production MySQL, SMTP delivery and deployed browser flows remain to be verified.
