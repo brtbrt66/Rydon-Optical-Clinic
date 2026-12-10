@@ -1,0 +1,18 @@
+{% extends 'clinic/base.html' %}
+{% block title %}{{ title }} · Rydon{% endblock %}
+{% block content %}
+<main class="content-wrap appointment-page">
+<a class="back-link" href="{% url 'appointment-list' %}">← Appointments</a>
+<div class="appointment-heading"><div><p class="eyebrow">CARE THAT FITS YOUR DAY</p><h1>{{ title }}</h1></div></div>
+<div class="booking-layout"><section class="appointment-card">
+{% if appointment %}<p class="notice">Current appointment: <strong>{{ appointment.get_service_display }}</strong><br>{{ appointment.starts_at|date:'F j, Y · g:i A' }}. Your original slot stays reserved until the clinic approves your request.</p>{% endif %}
+{% if walk_in %}<p>Select an existing customer, or enter the new customer details below. New records do not receive a shared or default password.</p>{% endif %}
+<form method="post" class="appointment-form" {% if kind != 'cancel' %}data-booking data-availability-url="{% url 'appointment-availability' %}" {% if appointment %}data-appointment="{{ appointment.pk }}"{% endif %}{% endif %}>
+{% csrf_token %}
+{% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+{% for field in form %}<div class="field-group"><label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span aria-label="required">*</span>{% endif %}</label>{{ field }}{% if field.help_text %}<p class="helptext">{{ field.help_text }}</p>{% endif %}{% if field.errors %}<div class="field-errors" role="alert">{{ field.errors }}</div>{% endif %}</div>{% endfor %}
+{% if kind != 'cancel' %}<p class="availability-message" role="status" aria-live="polite">{% if form.time.field.choices|length == 1 %}No available times for this selection. Choose another date and refresh the available times.{% endif %}</p><button class="outline-button" type="submit" name="action" value="load" formnovalidate>Refresh available times</button>{% endif %}
+<button class="primary-button" type="submit" data-commit>{% if kind %}Send request{% else %}Save appointment{% endif %}</button>
+</form></section>
+<aside class="booking-aside"><p class="eyebrow">YOUR VISIT</p><h2>A clearer view starts here.</h2><p>Open every day<br><strong>8:00 AM–6:00 PM</strong></p>{% if kind != 'cancel' %}<p>Current appointment duration: {{ duration }} minutes. All times are Philippine time.</p><p>Bookings are pending until the clinic confirms them. Availability is checked again when you save.</p>{% endif %}<hr><p>2nd Floor, TGP Building<br>Soro-Soro Ilaya, Batangas City</p><a href="tel:09184490040">0918 449 0040</a></aside></div>
+</main>{% endblock %}

@@ -1,8 +1,18 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 from . import web_views as web
+from . import appointment_views as appointments
 
 urlpatterns = [
+    path('appointments/', appointments.appointment_list, name='appointment-list'),
+    path('appointments/book/', appointments.book, name='appointment-book'),
+    path('appointments/available/', appointments.availability, name='appointment-availability'),
+    path('appointments/<int:pk>/', appointments.detail, name='appointment-detail'),
+    path('appointments/<int:pk>/reschedule/', appointments.change_request, {'kind':'reschedule'}, name='appointment-reschedule'),
+    path('appointments/<int:pk>/cancel/', appointments.change_request, {'kind':'cancel'}, name='appointment-cancel'),
+    path('clinic/appointments/walk-in/', appointments.book, {'walk_in':True}, name='appointment-walk-in'),
+    path('clinic/appointments/<int:pk>/status/', appointments.status_update, name='appointment-status'),
+    path('clinic/appointment-changes/<int:pk>/review/', appointments.review, name='appointment-review'),
     path('', web.home, name='home'),
     path('login/', web.sign_in, name='customer-login'),
     path('register/', web.register, name='customer-register'),

@@ -21,8 +21,8 @@ This baseline reflects source commit `4deeea63a3447383b8de8e4715ca1ce96984372a`.
 | 03 | P0 | Password recovery and account lifecycle | Partial | Reset flow exists. Configure SMTP, verify email delivery, expiry and single use, check password changes invalidate prior sessions/tokens as intended, and verify deactivation removes access. |
 | 04 | P0 | Security hardening | Partial | RBAC, CSRF and validation exist. Complete the security checklist below, fix discovered issues, and retain test evidence. |
 | 05 | P0 | Frontend and Django integration | Partial | Connect all approved screens to actual records; remove sample records from operational pages; preserve Rydon branding, teal layout and eyewear-only imagery. Provide loading, error and empty states. |
-| 06 | P0 | Appointment booking | Partial | API exists. Connect service, date and time selection; enforce the single branch's daily 8 AM–6 PM hours, approved durations, resource availability and conflict prevention. Support online and staff-created walk-in bookings. |
-| 07 | P0 | Rescheduling and cancellation | Partial | API exists. Add customer request and staff review screens. Keep the original slot until approval, recheck the new slot, release cancelled slots after approval, and show updated status to both parties. |
+| 06 | P0 | Appointment booking | Implemented locally | Booking/history/walk-in screens and API are connected and covered by automated tests. Verify deployed flows, MySQL concurrency and clinic-approved duration; enforce the single branch's daily 8 AM–6 PM hours, approved durations, resource availability and conflict prevention. Support online and staff-created walk-in bookings. |
+| 07 | P0 | Rescheduling and cancellation | Implemented locally | Customer request and staff review screens are connected and covered by automated tests. Deployed verification and clinic UAT remain. Keep the original slot until approval, recheck the new slot, release cancelled slots after approval, and show updated status to both parties. |
 | 08 | P0 | Customer records and accounts | Partial | API exists. Add searchable records and editing screens; restrict private notes and customer information by role; prevent account duplication and unauthorized password or role changes. |
 | 09 | P0 | Products, photos and stock | Partial | API exists. Owner adds real products, photos, categories and prices. Staff can record permitted stock changes. Validate uploads, retain movement history, and verify availability updates after a sale. |
 | 10 | P0 | Prescription workflow | Partial | API and access rules exist. Obtain the clinic-approved prescription fields, build the owner form, validate those fields, finalize after the eye exam, and expose finalized records read-only to authorized staff and the correct customer. |
@@ -116,3 +116,10 @@ Approve the system for live clinic use only when all P0 items are complete, the 
 | Pending | Production MySQL and concurrency checks | Not yet verified |
 | Pending | Production email, HTTPS and full browser workflows | Not yet verified |
 | Pending | Clinic UAT and backup restoration | Not yet verified |
+
+
+## Appointment module update — December 10, 2026
+
+Customer booking, live time choices, appointment history/details, reschedule/cancellation requests, clinic search/filtering, walk-in registration, review decisions and status updates are implemented. Both roles read the same stored records. Customer ownership, role restrictions, CSRF, invalid inputs, original-slot preservation, conflicting approvals and transactional walk-in rollback are covered by tests.
+
+Verification: **30 Django tests passed** on local SQLite using synthetic records; Django system checks, migration consistency, JavaScript syntax and browser input-rule checks passed. The public booking entry and a rendered booking layout were visually reviewed. This does not establish production readiness: authenticated full-browser workflows, mobile UAT, MySQL race tests, SMTP, deployment and clinic acceptance remain outstanding. Appointment duration is still a provisional 60 minutes. No charges were introduced.

@@ -1,6 +1,6 @@
 # Rydon Optical Clinic Django backend
 
-The first backend phase provides JSON APIs for customer accounts, staff and owner access, appointments, prescriptions, products, inventory, POS orders, payments, and reports. It contains no clinic customer records, sales spreadsheet, real products, passwords, or API keys. The Django application now includes functional customer registration, customer and team login, password reset, logout, and protected dashboard pages. The static preview in the repository root remains a separate design demonstration; the remaining operation screens still need frontend integration.
+The first backend phase provides JSON APIs for customer accounts, staff and owner access, appointments, prescriptions, products, inventory, POS orders, payments, and reports. It contains no clinic customer records, sales spreadsheet, real products, passwords, or API keys. The Django application now includes functional customer registration, customer and team login, password reset, logout, protected dashboard pages, and appointment booking and management screens. The static preview in the repository root remains a separate design demonstration; the remaining operation screens still need frontend integration.
 
 ## Stack
 
@@ -66,4 +66,18 @@ Email addresses, password strength and confirmation, required text fields, maxim
 
 `clinic/static/clinic/validation.js` also provides reusable browser restrictions for the future POS/product forms. It is loaded on the Django pages; call `RydonValidation.init(container)` after adding dynamic form controls. Only fields with designated names or `data-validate` attributes receive numeric restrictions. Django always checks submitted values independently.
 
-Verification: 17 Django tests passed, covering workflows, invalid inputs, login roles, customer isolation, CSRF, registration, and password reset. `node clinic/static/clinic/validation.test.cjs` checks phone and numeric input rules. Login layout was inspected in the local browser. Production MySQL, SMTP delivery and deployed browser flows remain to be verified.
+Verification: 30 Django tests passed, covering workflows, invalid inputs, login roles, customer isolation, CSRF, registration, and password reset. `node clinic/static/clinic/validation.test.cjs` checks phone and numeric input rules. Login layout was inspected in the local browser. Production MySQL, SMTP delivery and deployed browser flows remain to be verified.
+
+
+## Appointment screens
+
+- `/appointments/`: customer history or clinic list with date/status filters, customer search for the team, pagination and a pending-request queue.
+- `/appointments/book/`: service/date/time selection, live availability, a refresh fallback without JavaScript, and server validation.
+- `/appointments/<id>/`: booking details, status, change-request history, and permitted actions.
+- `/appointments/<id>/reschedule/` and `/appointments/<id>/cancel/`: requests requiring clinic review. The original booking stays reserved until approval.
+- `/clinic/appointments/walk-in/`: staff/owner booking for an existing customer or a new customer record. New records receive an undisclosed random password; customers can use the existing password-reset flow once clinic email is configured.
+- Team actions confirm bookings, check in, complete visits, cancel appointments and approve/decline requests. Checking in or cancelling also closes stale pending change requests.
+
+A customer cannot reserve overlapping services even when the services use different resources. Creation and reschedule approval recheck availability inside transactions. Customer access is restricted to their own records; mutations use POST with CSRF protection. Availability responses contain times, not patient information.
+
+The 30-test suite includes booking/history, duplicate submissions, ownership, role denial, invalid times, cross-resource customer conflicts, reschedule conflict rechecking, cancellation/rejection, status transitions, new/existing walk-ins with rollback, filters, escaping, CSRF and anonymous redirects. A rendered booking layout and public booking entry were inspected in the local browser. Authenticated end-to-end browser interaction and MySQL concurrency still need verification before release. The default 60-minute duration remains provisional pending clinic confirmation.

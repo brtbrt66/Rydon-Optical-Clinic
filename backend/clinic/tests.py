@@ -55,7 +55,10 @@ class ClinicWorkflowTests(APITestCase):
         reviewed = self.client.post(f"/api/appointments/changes/{change.data['id']}/review/", {"approve": True}, format="json")
         self.assertEqual(reviewed.status_code, 200, reviewed.data)
         self.assertEqual(Appointment.objects.get(pk=first.data["id"]).starts_at, new_time)
-        self.as_user(self.other)
+        # The second customer still has frame fitting at this time. A third
+        # customer can use the released optometrist slot.
+        third = User.objects.create_user(username="third@example.com", email="third@example.com", role="customer")
+        self.as_user(third)
         self.assertEqual(self.client.post("/api/appointments/", {"service": "eye_exam", "starts_at": self.ten.isoformat()}).status_code, 201)
 
     def test_cancel_request_needs_approval_and_customer_isolation(self):

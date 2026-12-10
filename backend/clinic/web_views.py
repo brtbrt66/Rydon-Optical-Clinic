@@ -22,7 +22,7 @@ def role_page(*roles):
         @never_cache
         def wrapped(request, *args, **kwargs):
             if not request.user.is_authenticated:
-                return redirect('customer-login' if roles == (User.Role.CUSTOMER,) else 'team-login')
+                return redirect('customer-login' if User.Role.CUSTOMER in roles and not request.path.startswith('/clinic/') else 'team-login')
             if request.user.role not in roles:
                 return HttpResponseForbidden('Your account does not have access to this page.')
             return view(request, *args, **kwargs)

@@ -5,8 +5,9 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import ValidationError, PermissionDenied
 
 from .models import (
     Appointment, AppointmentChange, AuditEvent, Order, OrderItem, Payment,
@@ -47,11 +48,12 @@ def lock_schedule(resource, start):
     ScheduleLock.objects.select_for_update().get(pk=lock.pk)
 
 
-def ensure_free(resource, start, exclude_id=None):
+def ensure_free(resource, start, exclude_id=None, customer=None):
     query = Appointment.objects.filter(
-        resource=resource, starts_at__lt=slot_end(start), ends_at__gt=start,
+        starts_at__lt=slot_end(start), ends_at__gt=start,
         status__in=[Appointment.Status.PENDING, Appointment.Status.CONFIRMED, Appointment.Status.CHECKED_IN],
     )
+    query = query.filter(Q(resource=resource) | Q(customer=customer)) if customer else query.filter(resource=resource)
     if exclude_id:
         query = query.exclude(pk=exclude_id)
     if query.exists():
@@ -60,12 +62,15 @@ def ensure_free(resource, start, exclude_id=None):
 
 @transaction.atomic
 def create_appointment(*, customer, service, start, actor, source="online", note=""):
-    if customer.role != User.Role.CUSTOMER:
-        raise ValidationError({"customer": "Select a customer account."})
+    if customer.role != User.Role.CUSTOMER or not customer.is_active:
+        raise ValidationError({"customer": "Select an active customer account."})
+    if actor.role == User.Role.CUSTOMER and (actor.pk != customer.pk or source != "online"):
+        raise PermissionDenied()
+    User.objects.select_for_update().get(pk=customer.pk)
     validate_slot(start)
     resource = service_resource(service)
     lock_schedule(resource, start)
-    ensure_free(resource, start)
+    ensure_free(resource, start, customer=customer)
     appointment = Appointment.objects.create(
         customer=customer, service=service, resource=resource, starts_at=start,
         ends_at=slot_end(start), created_by=actor, source=source, note=note,
@@ -76,6 +81,8 @@ def create_appointment(*, customer, service, start, actor, source="online", note
 
 @transaction.atomic
 def set_appointment_status(appointment_id, status, actor):
+    if actor.role not in [User.Role.STAFF, User.Role.OWNER]:
+        raise PermissionDenied()
     appointment = Appointment.objects.select_for_update().get(pk=appointment_id)
     transitions = {
         Appointment.Status.PENDING: [Appointment.Status.CONFIRMED, Appointment.Status.CANCELLED],
@@ -86,7 +93,7 @@ def set_appointment_status(appointment_id, status, actor):
         raise ValidationError({"status": "Invalid appointment status change."})
     appointment.status = status
     appointment.save(update_fields=["status", "updated_at"])
-    if status == Appointment.Status.CANCELLED:
+    if status in [Appointment.Status.CANCELLED, Appointment.Status.CHECKED_IN, Appointment.Status.COMPLETED]:
         appointment.changes.filter(status=AppointmentChange.Status.PENDING).update(status=AppointmentChange.Status.REJECTED, reviewed_by=actor, reviewed_at=timezone.now())
     audit(actor, "appointment_status_changed", appointment)
     return appointment
@@ -94,6 +101,11 @@ def set_appointment_status(appointment_id, status, actor):
 
 @transaction.atomic
 def request_appointment_change(appointment, *, kind, actor, proposed_start=None, reason=""):
+    appointment = Appointment.objects.select_for_update().get(pk=appointment.pk)
+    if actor.role == User.Role.CUSTOMER and appointment.customer_id != actor.pk:
+        raise PermissionDenied()
+    if appointment.starts_at <= timezone.now():
+        raise ValidationError("This appointment has already started. Please contact the clinic.")
     if appointment.status not in [Appointment.Status.PENDING, Appointment.Status.CONFIRMED]:
         raise ValidationError("Only pending or confirmed appointments can be changed.")
     if appointment.changes.filter(status=AppointmentChange.Status.PENDING).exists():
@@ -105,7 +117,7 @@ def request_appointment_change(appointment, *, kind, actor, proposed_start=None,
         if proposed_start == appointment.starts_at:
             raise ValidationError({"proposed_start": "Choose a different time."})
         # The original reservation remains occupied while staff reviews this request.
-        ensure_free(appointment.resource, proposed_start, appointment.pk)
+        ensure_free(appointment.resource, proposed_start, appointment.pk, customer=appointment.customer)
     elif kind == AppointmentChange.Kind.CANCEL:
         if proposed_start is not None:
             raise ValidationError({"proposed_start": "Not used for cancellation."})
@@ -118,15 +130,19 @@ def request_appointment_change(appointment, *, kind, actor, proposed_start=None,
 
 @transaction.atomic
 def review_appointment_change(change_id, *, approve, actor):
+    if actor.role not in [User.Role.STAFF, User.Role.OWNER]:
+        raise PermissionDenied()
+    appointment_id = AppointmentChange.objects.values_list("appointment_id", flat=True).get(pk=change_id)
+    appointment = Appointment.objects.select_for_update().get(pk=appointment_id)
     change = AppointmentChange.objects.select_for_update().get(pk=change_id)
-    appointment = Appointment.objects.select_for_update().get(pk=change.appointment_id)
     if change.status != AppointmentChange.Status.PENDING or appointment.status not in [Appointment.Status.PENDING, Appointment.Status.CONFIRMED]:
         raise ValidationError("This request can no longer be reviewed.")
     if approve:
         if change.kind == AppointmentChange.Kind.RESCHEDULE:
+            User.objects.select_for_update().get(pk=appointment.customer_id)
             validate_slot(change.proposed_start)
             lock_schedule(appointment.resource, change.proposed_start)
-            ensure_free(appointment.resource, change.proposed_start, appointment.pk)
+            ensure_free(appointment.resource, change.proposed_start, appointment.pk, customer=appointment.customer)
             appointment.starts_at = change.proposed_start
             appointment.ends_at = slot_end(change.proposed_start)
             appointment.save(update_fields=["starts_at", "ends_at", "updated_at"])
@@ -256,3 +272,22 @@ def set_order_status(order_id, status, actor):
     order.save(update_fields=["status", "updated_at"])
     audit(actor, "order_status_changed", order)
     return order
+
+
+def available_slots(day, service, *, customer=None, exclude_id=None):
+    """Display choices only; create/review rechecks the slot under database locks."""
+    resource = service_resource(service)
+    opening = timezone.make_aware(datetime.combine(day, time(8)))
+    closing = timezone.make_aware(datetime.combine(day, time(18)))
+    occupied = Appointment.objects.filter(starts_at__lt=closing, ends_at__gt=opening, status__in=['pending','confirmed','checked_in'])
+    occupied = occupied.filter(Q(resource=resource) | Q(customer=customer)) if customer else occupied.filter(resource=resource)
+    if exclude_id:
+        occupied = occupied.exclude(pk=exclude_id)
+    occupied = list(occupied.values_list('starts_at','ends_at'))
+    choices = []
+    current = opening
+    while slot_end(current) <= closing:
+        if current > timezone.now() and not any(a < slot_end(current) and b > current for a,b in occupied):
+            choices.append(current)
+        current += timedelta(minutes=30)
+    return choices
