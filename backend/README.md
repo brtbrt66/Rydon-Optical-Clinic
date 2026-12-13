@@ -97,3 +97,23 @@ The browser and API share validated customer writes. Customers cannot set roles,
 Account deactivation retains clinic records and appointments, deletes API tokens, and increments a session version so old sessions remain invalid after reactivation. Migration `0005` adds the session version and audit field names; run `python manage.py migrate` before serving the updated application. This session-hash change signs existing browser sessions out once during rollout. Audit events identify the actor, time and changed field names without copying private field values.
 
 Verification: 41 Django tests passed locally using SQLite and synthetic data. System and migration checks and browser input-rule tests passed. The new customer layouts have not received browser/mobile visual verification in this run. Production MySQL, SMTP, deployment and clinic UAT remain outstanding.
+
+
+## Product Management and inventory
+
+Implemented December 14, 2026:
+
+- `/clinic/products/`: Owner/Admin product management or staff inventory, with category/status/search filters and pagination.
+- `/clinic/products/add/` and `/clinic/products/<id>/edit/`: owner-only product photos, category, clinical product type, price, draft/publish controls and thresholds. Opening stock is recorded as a receipt. Subsequent quantity changes use stock movements.
+- `/clinic/categories/`, `/clinic/categories/add/`, `/clinic/categories/<id>/edit/`: owner-only categories, photos, names and display order. Add a category in a separate tab and refresh choices without clearing product details.
+- Product/category state actions archive and restore with POST and CSRF protection. Category archiving hides its products and prevents new sales/stock edits until restoration. Previous sale links and prices remain intact.
+- `/clinic/products/<id>/stock/`: staff/owner stock receipts/adjustments and paginated movement history. Negative stock, negative receipts and manual sales entries are rejected. Sales movements come from POS.
+- `/eyewear/`: public/customer catalog with categories, photos, prices, search and availability. Draft and archived products are hidden. Exact stock quantities have been removed from public product API responses.
+
+`catalog_category` is the editable category relationship. Existing `category` is retained as the clinical product type for API compatibility and prescription validation. A custom category cannot bypass the finalized-eye-exam rule. Prescription lenses have no shelf quantity/thresholds. Product type is locked when stock or sales exist. New browser products default to draft; existing API clients retain the previous publish default unless they submit `published: false`.
+
+Run migrations 0006 and 0007 before rollout. They add published/category fields, safe image paths, case-insensitive SKU uniqueness, and four editable default categories with existing products assigned. Reconcile any existing duplicate SKUs differing only by case before migration. No actual products or clinic records are seeded. Older code-created products without a category remain readable for compatibility; the management form requires an active category when adding/editing.
+
+Images must be verified JPEG, PNG or WebP and no larger than 5 MB; generated storage filenames avoid unsafe extensions. Replaced/removed images are no longer referenced; old files are retained in storage pending an operational retention/cleanup policy. Configure durable storage, backups and media serving before production.
+
+Verification: 55 Django tests passed, including role/URL/API checks, CSRF, drafts, availability privacy, image validation, categories, duplicates, archival history, stock rules and prescription requirements. System/migration checks, a fresh local migration run, JavaScript syntax and input-rule checks passed. Desktop product/editor and 390-pixel product layouts were inspected using rendered synthetic previews. Full authenticated browser, real-device, production MySQL/concurrency and clinic acceptance checks remain pending.

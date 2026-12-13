@@ -8,6 +8,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.decorators.cache import never_cache
+from .catalog_services import visible_products
 from .forms import CustomerRegistrationForm, LoginForm
 from .models import Appointment, Order, Product, User
 
@@ -31,7 +32,7 @@ def role_page(*roles):
 
 
 def home(request):
-    return render(request, 'clinic/home.html', {'products': Product.objects.filter(active=True)[:4]})
+    return render(request, 'clinic/home.html', {'products': visible_products()[:4]})
 
 
 @never_cache

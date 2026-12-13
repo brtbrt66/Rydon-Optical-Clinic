@@ -3,8 +3,20 @@ from django.urls import path, reverse_lazy
 from . import web_views as web
 from . import appointment_views as appointments
 from . import customer_views as customers
+from . import catalog_views as catalog
 
 urlpatterns = [
+    path('eyewear/', catalog.catalog, name='public-catalog'),
+    path('clinic/products/', catalog.products, name='catalog-products'),
+    path('clinic/products/add/', catalog.product_edit, name='catalog-product-add'),
+    path('clinic/products/<int:pk>/edit/', catalog.product_edit, name='catalog-product-edit'),
+    path('clinic/products/<int:pk>/state/', catalog.archive, {'kind':'product'}, name='catalog-product-state'),
+    path('clinic/products/<int:pk>/stock/', catalog.stock, name='catalog-stock'),
+    path('clinic/categories/', catalog.categories, name='catalog-categories'),
+    path('clinic/categories/options/', catalog.category_options, name='catalog-category-options'),
+    path('clinic/categories/add/', catalog.category_edit, name='catalog-category-add'),
+    path('clinic/categories/<int:pk>/edit/', catalog.category_edit, name='catalog-category-edit'),
+    path('clinic/categories/<int:pk>/state/', catalog.archive, {'kind':'category'}, name='catalog-category-state'),
     path('clinic/customers/', customers.customer_list, name='customer-list'),
     path('clinic/customers/add/', customers.customer_create, name='customer-create'),
     path('clinic/customers/<int:pk>/', customers.customer_detail, name='customer-detail'),

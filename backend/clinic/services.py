@@ -179,9 +179,15 @@ def save_prescription(*, appointment, details, actor, finalize=False):
 
 @transaction.atomic
 def change_stock(*, product_id, delta, reason, actor, order=None):
-    product = Product.objects.select_for_update().get(pk=product_id)
+    if actor.role not in ['owner','staff'] or not actor.is_active:
+        raise PermissionDenied()
+    product = Product.objects.select_for_update().select_related('catalog_category').get(pk=product_id)
+    if not product.active or (product.catalog_category and not product.catalog_category.active):
+        raise ValidationError('Restore the archived product/category before changing stock.')
     if not isinstance(delta, int) or isinstance(delta, bool) or delta == 0:
         raise ValidationError({"delta": "Enter a nonzero whole-number quantity."})
+    if reason not in ['receipt','adjustment','sale'] or (reason == 'receipt' and delta < 0) or (reason == 'sale' and order is None):
+        raise ValidationError({'reason':'Use a receipt or adjustment; sales are recorded through POS.'})
     if product.available_to_order:
         raise ValidationError("Prescription lenses are ordered after examination; they have no shelf stock.")
     new_balance = product.stock_quantity + delta
@@ -208,6 +214,8 @@ def create_order(*, customer, item_data, actor):
     products = {p.pk: p for p in Product.objects.select_for_update().filter(pk__in=identifiers, active=True).order_by("pk")}
     if len(products) != len(identifiers):
         raise ValidationError({"items": "A product is missing or inactive."})
+    if any(p.catalog_category_id and not p.catalog_category.active for p in products.values()):
+        raise ValidationError({'items':'A product category is archived.'})
     needs_rx = any(products[row["product_id"]].available_to_order for row in item_data)
     if needs_rx and not Prescription.objects.filter(appointment__customer=customer, finalized_at__isnull=False).exists():
         raise ValidationError({"items": "A finalized eye-exam prescription is required for prescription lenses."})

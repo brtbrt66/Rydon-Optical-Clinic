@@ -2,7 +2,7 @@ from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from .validation import TextField, PhoneField, WholeNumberField, MoneyField, checked_password
 
-from .models import Appointment, AppointmentChange, CustomerRecord, Order, OrderItem, Payment, Prescription, Product, StockMovement, User
+from .models import Appointment, AppointmentChange, CustomerRecord, Order, OrderItem, Payment, Prescription, Product, StockMovement, User, ProductCategory
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -77,12 +77,13 @@ class PrescriptionSerializer(serializers.ModelSerializer):
 
 
 class ProductPublicSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="catalog_category.name", read_only=True)
     available_to_order = serializers.BooleanField(read_only=True)
     availability = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
-        fields = ["id", "sku", "name", "description", "category", "price", "stock_quantity", "image", "availability", "available_to_order"]
+        fields = ["id", "sku", "name", "description", "category", "price", "catalog_category", "category_name", "image", "availability", "available_to_order"]
 
     def get_availability(self, obj):
         if obj.available_to_order:
@@ -99,13 +100,26 @@ class ProductWriteSerializer(serializers.ModelSerializer):
     target_stock = WholeNumberField(min_value=0, max_value=2147483647, required=False)
 
     def validate_image(self, value):
-        if value and (value.size > 5 * 1024 * 1024 or value.image.format not in ['JPEG', 'PNG', 'WEBP']):
-            raise serializers.ValidationError('Use a JPEG, PNG, or WebP image no larger than 5 MB.')
+        from .catalog_validation import validate_catalog_image
+        validate_catalog_image(value)
+        return value
+
+    def validate_sku(self, value):
+        query = Product.objects.filter(sku__iexact=value.strip())
+        if self.instance:
+            query = query.exclude(pk=self.instance.pk)
+        if query.exists():
+            raise serializers.ValidationError('This SKU already exists.')
+        return value.strip().upper()
+
+    def validate_catalog_category(self, value):
+        if value and not value.active and (not self.instance or self.instance.catalog_category_id != value.pk):
+            raise serializers.ValidationError('Select an active category.')
         return value
 
     class Meta:
         model = Product
-        fields = ["id", "sku", "name", "description", "category", "price", "reorder_minimum", "target_stock", "image", "active"]
+        fields = ["id", "sku", "name", "description", "category", "price", "reorder_minimum", "target_stock", "image", "active", "published", "catalog_category"]
         read_only_fields = ["id"]
 
     def validate(self, attrs):
@@ -113,6 +127,16 @@ class ProductWriteSerializer(serializers.ModelSerializer):
         target = attrs.get("target_stock", self.instance.target_stock if self.instance else 0)
         if target < minimum:
             raise serializers.ValidationError({"target_stock": "Target stock must meet or exceed the minimum."})
+        kind = attrs.get('category', self.instance.category if self.instance else None)
+        if kind == 'prescription_lens' and (minimum or target):
+            raise serializers.ValidationError({'reorder_minimum':'Prescription lenses have no shelf-stock thresholds.'})
+        if self.instance and 'category' in attrs and attrs['category'] != self.instance.category and (self.instance.stock_quantity or self.instance.order_items.exists()):
+            raise serializers.ValidationError({'category':'Product type is locked after stock or sales activity. Create a new SKU for a different type.'})
+        if not self.instance and not attrs.get('catalog_category'):
+            names = {'frame':'Frames','contact_lens':'Contact Lenses','prescription_lens':'Prescription Lenses','accessory':'Accessories'}
+            attrs['catalog_category'] = ProductCategory.objects.filter(name=names.get(attrs.get('category')), active=True).first()
+            if not attrs['catalog_category']:
+                raise serializers.ValidationError({'catalog_category':'Select an active category.'})
         return attrs
 
 

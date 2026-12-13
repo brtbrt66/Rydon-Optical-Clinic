@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from .validation import phone_validator
+from .catalog_validation import catalog_image_path
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -114,6 +115,20 @@ class Prescription(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class ProductCategory(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    image = models.ImageField(upload_to=catalog_image_path, blank=True, null=True)
+    display_order = models.PositiveIntegerField(default=0)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['display_order', 'name', 'pk']
+        constraints = [models.UniqueConstraint(models.functions.Lower('name'), name='unique_category_name_ci')]
+
+    def __str__(self):
+        return self.name
+
+
 class Product(models.Model):
     class Category(models.TextChoices):
         FRAME = "frame", "Frame"
@@ -125,14 +140,19 @@ class Product(models.Model):
     name = models.CharField(max_length=150)
     description = models.TextField(blank=True)
     category = models.CharField(max_length=20, choices=Category.choices)
+    catalog_category = models.ForeignKey(ProductCategory, on_delete=models.PROTECT, null=True, blank=True, related_name="products")
+    published = models.BooleanField(default=True)
     price = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
     stock_quantity = models.PositiveIntegerField(default=0)
     reorder_minimum = models.PositiveIntegerField(default=0)
     target_stock = models.PositiveIntegerField(default=0)
-    image = models.ImageField(upload_to="products/", blank=True, null=True)
+    image = models.ImageField(upload_to=catalog_image_path, blank=True, null=True)
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(models.functions.Lower('sku'), name='unique_product_sku_ci')]
 
     @property
     def available_to_order(self):

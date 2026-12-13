@@ -22,7 +22,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import services, customer_services
+from . import services, customer_services, catalog_services
 from .validation import validated, checked_password
 from .serializers import (ProfileInput, CustomerInput, CustomerUpdateInput, LoginInput, PasswordInput, PasswordChangeInput, AppointmentInput, ChangeInput, StockInput, OrderInput, PaymentInput, PrescriptionInput)
 from .models import Appointment, AppointmentChange, CustomerRecord, Order, OrderItem, Payment, Prescription, Product, StockMovement, User
@@ -347,14 +347,11 @@ class ProductsView(APIView):
         return [permissions.AllowAny() if self.request.method == "GET" else IsOwner()]
 
     def get(self, request):
-        products = Product.objects.filter(active=True).order_by("name")
+        products = catalog_services.visible_products().order_by("name")
         return Response(ProductPublicSerializer(products[:200], many=True, context={"request": request}).data)
 
     def post(self, request):
-        serializer = ProductWriteSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        product = serializer.save()
-        services.audit(request.user, "product_created", product)
+        product = catalog_services.save_product(actor=request.user, data=request.data)
         return Response(ProductPublicSerializer(product, context={"request": request}).data, status=status.HTTP_201_CREATED)
 
 
@@ -363,14 +360,11 @@ class ProductDetailView(APIView):
         return [permissions.AllowAny() if self.request.method == "GET" else IsOwner()]
 
     def get(self, request, pk):
-        return Response(ProductPublicSerializer(get_object_or_404(Product, pk=pk, active=True), context={"request": request}).data)
+        return Response(ProductPublicSerializer(get_object_or_404(catalog_services.visible_products(), pk=pk), context={"request": request}).data)
 
     def patch(self, request, pk):
         product = get_object_or_404(Product, pk=pk)
-        serializer = ProductWriteSerializer(product, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        services.audit(request.user, "product_updated", product)
+        product = catalog_services.save_product(actor=request.user, data=request.data, instance=product)
         return Response(ProductPublicSerializer(product, context={"request": request}).data)
 
 
