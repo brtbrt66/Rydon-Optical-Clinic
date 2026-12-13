@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from rest_framework.exceptions import ValidationError
-from . import services
+from . import services, customer_services
 from .appointment_forms import AppointmentFilter, BookingForm, CancelForm, WalkInForm
 from .models import Appointment, AppointmentChange, CustomerRecord, User
 from .web_views import role_page
@@ -102,8 +102,7 @@ def book(request, walk_in=False):
                 data=form.cleaned_data
                 customer=data.get('customer') if walk_in else request.user
                 if customer is None:
-                    customer=User.objects.create_user(username=data['email'],email=data['email'],first_name=data['first_name'],last_name=data['last_name'],phone=data.get('phone',''),password=secrets.token_urlsafe(48),role=User.Role.CUSTOMER)
-                    CustomerRecord.objects.create(user=customer)
+                    customer=customer_services.create_customer(actor=request.user, data={key:data.get(key, '') for key in ['email','first_name','last_name','phone']}).user
                 appointment=services.create_appointment(customer=customer,service=data['service'],start=form.start,actor=request.user,source='walk_in' if walk_in else 'online',note=data.get('note',''))
         except ValidationError as exc:
             form.add_error(None,errors(exc.detail))

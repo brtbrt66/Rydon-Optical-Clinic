@@ -15,8 +15,8 @@ from .models import (
 )
 
 
-def audit(actor, action, object_record):
-    AuditEvent.objects.create(actor=actor, action=action, object_type=object_record.__class__.__name__, object_id=object_record.pk)
+def audit(actor, action, object_record, *, changed_fields=None):
+    AuditEvent.objects.create(actor=actor, action=action, object_type=object_record.__class__.__name__, object_id=object_record.pk, changed_fields=changed_fields or [])
 
 
 def service_resource(service):

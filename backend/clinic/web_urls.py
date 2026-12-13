@@ -2,8 +2,18 @@ from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 from . import web_views as web
 from . import appointment_views as appointments
+from . import customer_views as customers
 
 urlpatterns = [
+    path('clinic/customers/', customers.customer_list, name='customer-list'),
+    path('clinic/customers/add/', customers.customer_create, name='customer-create'),
+    path('clinic/customers/<int:pk>/', customers.customer_detail, name='customer-detail'),
+    path('clinic/customers/<int:pk>/edit/', customers.customer_edit, name='customer-edit'),
+    path('clinic/customers/<int:pk>/state/', customers.customer_state, name='customer-state'),
+    path('account/profile/', customers.my_profile, name='my-profile'),
+    path('account/profile/edit/', customers.my_profile_edit, name='my-profile-edit'),
+    path('account/orders/<int:pk>/', customers.order_detail, name='account-order-detail'),
+    path('account/prescriptions/<int:pk>/', customers.prescription_detail, name='account-prescription-detail'),
     path('appointments/', appointments.appointment_list, name='appointment-list'),
     path('appointments/book/', appointments.book, name='appointment-book'),
     path('appointments/available/', appointments.availability, name='appointment-availability'),

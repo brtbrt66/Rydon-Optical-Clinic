@@ -9,6 +9,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 
 class User(AbstractUser):
@@ -20,12 +21,16 @@ class User(AbstractUser):
     email = models.EmailField(unique=True)
     phone = models.CharField(max_length=30, blank=True, validators=[phone_validator])
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.CUSTOMER)
+    session_version = models.PositiveIntegerField(default=0, editable=False)
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username"]
 
     def save(self, *args, **kwargs):
         self.email = self.email.strip().lower()
         super().save(*args, **kwargs)
+
+    def _get_session_auth_hash(self, secret=None):
+        return salted_hmac('clinic.User.session_auth', f'{self.password}:{self.session_version}', secret=secret, algorithm='sha256').hexdigest()
 
 
 class CustomerRecord(models.Model):
@@ -205,4 +210,5 @@ class AuditEvent(models.Model):
     action = models.CharField(max_length=80)
     object_type = models.CharField(max_length=40)
     object_id = models.PositiveBigIntegerField()
+    changed_fields = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(default=timezone.now)

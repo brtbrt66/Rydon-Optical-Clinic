@@ -81,3 +81,19 @@ Verification: 30 Django tests passed, covering workflows, invalid inputs, login 
 A customer cannot reserve overlapping services even when the services use different resources. Creation and reschedule approval recheck availability inside transactions. Customer access is restricted to their own records; mutations use POST with CSRF protection. Availability responses contain times, not patient information.
 
 The 30-test suite includes booking/history, duplicate submissions, ownership, role denial, invalid times, cross-resource customer conflicts, reschedule conflict rechecking, cancellation/rejection, status transitions, new/existing walk-ins with rollback, filters, escaping, CSRF and anonymous redirects. A rendered booking layout and public booking entry were inspected in the local browser. Authenticated end-to-end browser interaction and MySQL concurrency still need verification before release. The default 60-minute duration remains provisional pending clinic confirmation.
+
+
+## Customer records and accounts
+
+Implemented December 14, 2026 (Asia/Manila):
+
+- `/clinic/customers/`: staff/owner customer search by name, email or phone, account-state filter and pagination.
+- `/clinic/customers/add/`, `/clinic/customers/<id>/`, `/clinic/customers/<id>/edit/`: create, review and update customer records, private clinic notes and account activation/deactivation.
+- `/account/profile/`, `/account/profile/edit/`: customer profile, permitted name/phone updates and own appointment, finalized-prescription, order and payment histories.
+- `/account/orders/<id>/` and `/account/prescriptions/<id>/`: scoped read-only records. Staff/owner can read finalized prescriptions; draft prescription fields remain in the separate prescription workflow.
+
+The browser and API share validated customer writes. Customers cannot set roles, status, clinic notes or login email through their profile. Login-email changes require a future verified change process. New clinic-created accounts receive an undisclosed random password; password recovery requires working SMTP. No email is automatically sent by these screens.
+
+Account deactivation retains clinic records and appointments, deletes API tokens, and increments a session version so old sessions remain invalid after reactivation. Migration `0005` adds the session version and audit field names; run `python manage.py migrate` before serving the updated application. This session-hash change signs existing browser sessions out once during rollout. Audit events identify the actor, time and changed field names without copying private field values.
+
+Verification: 41 Django tests passed locally using SQLite and synthetic data. System and migration checks and browser input-rule tests passed. The new customer layouts have not received browser/mobile visual verification in this run. Production MySQL, SMTP, deployment and clinic UAT remain outstanding.

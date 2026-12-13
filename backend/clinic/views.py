@@ -22,7 +22,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import services
+from . import services, customer_services
 from .validation import validated, checked_password
 from .serializers import (ProfileInput, CustomerInput, CustomerUpdateInput, LoginInput, PasswordInput, PasswordChangeInput, AppointmentInput, ChangeInput, StockInput, OrderInput, PaymentInput, PrescriptionInput)
 from .models import Appointment, AppointmentChange, CustomerRecord, Order, OrderItem, Payment, Prescription, Product, StockMovement, User
@@ -106,6 +106,9 @@ class MeView(APIView):
         return Response(UserSerializer(request.user).data)
 
     def patch(self, request):
+        if request.user.role == User.Role.CUSTOMER:
+            record = customer_services.update_customer(actor=request.user, customer_id=request.user.pk, data=request.data)
+            return Response(UserSerializer(record.user).data)
         user = request.user
         data = validated(ProfileInput, request.data)
         for name, value in data.items():
@@ -179,7 +182,9 @@ class StaffDetailView(APIView):
         if "is_active" not in request.data or not isinstance(request.data["is_active"], bool):
             raise ValidationError({"is_active": "Supply true or false."})
         user.is_active = request.data["is_active"]
-        user.save(update_fields=["is_active"])
+        if not user.is_active:
+            user.session_version += 1
+        user.save(update_fields=["is_active", "session_version"])
         if not user.is_active:
             Token.objects.filter(user=user).delete()
         services.audit(request.user, "staff_account_state_changed", user)
@@ -190,19 +195,12 @@ class CustomersView(APIView):
     permission_classes = [IsTeam]
 
     def get(self, request):
-        records = CustomerRecord.objects.select_related("user").order_by("user__last_name", "user__first_name")
+        records = CustomerRecord.objects.filter(user__role=User.Role.CUSTOMER).select_related("user").order_by("user__last_name", "user__first_name")
         return Response(CustomerRecordSerializer(records, many=True).data)
 
     def post(self, request):
         data = validated(CustomerInput, request.data)
-        notes = data.pop("notes", "")
-        with transaction.atomic():
-            user = User(username=data["email"], role=User.Role.CUSTOMER, **data)
-            # An undisclosed random password keeps reset-by-email available.
-            user.set_password(secrets.token_urlsafe(48))
-            user.save()
-            record = CustomerRecord.objects.create(user=user, notes=notes)
-            services.audit(request.user, "customer_record_created", record)
+        record = customer_services.create_customer(actor=request.user, data=data)
         return Response(CustomerRecordSerializer(record).data, status=status.HTTP_201_CREATED)
 
 
@@ -210,22 +208,10 @@ class CustomerDetailView(APIView):
     permission_classes = [IsTeam]
 
     def get(self, request, pk):
-        return Response(CustomerRecordSerializer(get_object_or_404(CustomerRecord.objects.select_related("user"), user_id=pk)).data)
+        return Response(CustomerRecordSerializer(get_object_or_404(CustomerRecord.objects.select_related("user"), user_id=pk, user__role=User.Role.CUSTOMER)).data)
 
     def patch(self, request, pk):
-        record = get_object_or_404(CustomerRecord.objects.select_related("user"), user_id=pk)
-        data = validated(CustomerUpdateInput, request.data)
-        with transaction.atomic():
-            for key in ["first_name", "last_name", "phone", "is_active"]:
-                if key in data:
-                    setattr(record.user, key, data[key])
-            record.user.save(update_fields=["first_name", "last_name", "phone", "is_active"])
-            if not record.user.is_active:
-                Token.objects.filter(user=record.user).delete()
-            if "notes" in data:
-                record.notes = data["notes"]
-                record.save(update_fields=["notes", "updated_at"])
-        services.audit(request.user, "customer_record_updated", record)
+        record = customer_services.update_customer(actor=request.user, customer_id=pk, data=request.data)
         return Response(CustomerRecordSerializer(record).data)
 
 
