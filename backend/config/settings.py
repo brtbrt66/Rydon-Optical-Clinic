@@ -34,6 +34,8 @@ ALLOWED_HOSTS = [h.strip() for h in os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost
 PUBLIC_DOMAIN = os.getenv('RAILWAY_PUBLIC_DOMAIN', '').strip()
 if PUBLIC_DOMAIN and PUBLIC_DOMAIN not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(PUBLIC_DOMAIN)
+if PUBLIC_DOMAIN:
+    ALLOWED_HOSTS.append('healthcheck.railway.app')
 
 
 # Application definition
@@ -165,6 +167,7 @@ CSRF_COOKIE_SECURE = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'same-origin'
 SECURE_SSL_REDIRECT = not DEBUG and os.getenv('DJANGO_SSL_REDIRECT', '1') == '1'
+SECURE_REDIRECT_EXEMPT = [r'^api/health/$']
 SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
 SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv('DJANGO_HSTS_INCLUDE_SUBDOMAINS', '0') == '1'
 SECURE_HSTS_PRELOAD = os.getenv('DJANGO_HSTS_PRELOAD', '0') == '1'

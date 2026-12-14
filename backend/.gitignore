@@ -6,3 +6,7 @@ media/
 staticfiles/
 .env
 .DS_Store
+/.preview.py
+/.render*
+/package.json
+/clinic/static/clinic/qa-*.html

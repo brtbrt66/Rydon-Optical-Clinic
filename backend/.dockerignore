@@ -8,6 +8,7 @@ __pycache__
 media
 staticfiles
 qa-*.html
+**/qa-*.html
 .render*
 .preview.py
 package.json

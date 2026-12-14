@@ -1,5 +1,9 @@
 #!/bin/sh
 set -eu
+if [ "${DJANGO_DEBUG:-}" != "0" ] || [ "${DB_ENGINE:-}" != "mysql" ]; then
+  echo "Production startup requires DJANGO_DEBUG=0 and DB_ENGINE=mysql." >&2
+  exit 1
+fi
 python manage.py migrate --noinput
 python manage.py cleanup_auth_windows
-exec gunicorn config.wsgi:application --bind "0.0.0.0:${PORT:-8000}" --workers 2 --timeout 60 --access-logfile - --error-logfile - --forwarded-allow-ips="${FORWARDED_ALLOW_IPS:-127.0.0.1}"
+exec python serve.py

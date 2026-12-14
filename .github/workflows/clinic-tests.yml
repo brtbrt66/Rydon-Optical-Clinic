@@ -65,6 +65,22 @@ jobs:
           for script in clinic/static/clinic/*.js; do node --check "$script"; done
       - name: Dependency advisories
         run: pip-audit -r requirements.txt
+      - name: Production image startup and persisted catalog photo
+        env:
+          MYSQL_CONTAINER_ID: ${{ job.services.mysql.id }}
+        run: |
+          docker build -t rydon-ci-web .
+          NETWORK_ID=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}' "$MYSQL_CONTAINER_ID")
+          docker volume create rydon-ci-media
+          docker run -d --name rydon-ci-web --network "$NETWORK_ID" -v rydon-ci-media:/data -e DJANGO_DEBUG=0 -e DJANGO_SECRET_KEY=CI-only-production-check-key-long-enough-to-pass-no-live-use-24680 -e DB_ENGINE=mysql -e DB_NAME=rydon -e DB_USER=root -e DB_PASSWORD=ephemeral-ci-only -e DB_HOST=mysql -e DB_PORT=3306 -e DJANGO_ALLOWED_HOSTS=127.0.0.1 -e RAILWAY_PUBLIC_DOMAIN=ci.example.invalid -e DJANGO_SECURE_PROXY_SSL_HEADER=1 rydon-ci-web
+          docker exec -i rydon-ci-web python -c 'from pathlib import Path; Path("/data/media").mkdir(parents=True, exist_ok=True)'
+          docker exec -i rydon-ci-web python -c 'from PIL import Image; Image.new("RGB", (1,1), "white").save("/data/media/persistence-check.png")'
+          docker exec -i rydon-ci-web python - < ../.ci/http_probe.py
+          docker restart --time 10 rydon-ci-web
+          docker exec -i rydon-ci-web python - < ../.ci/http_probe.py
+      - name: Production container failure logs
+        if: failure()
+        run: docker logs --tail 80 rydon-ci-web 2>/dev/null || true
       - name: Production configuration checks
         env:
           DJANGO_DEBUG: '0'

@@ -23,17 +23,17 @@ This baseline reflects source commit `4deeea63a3447383b8de8e4715ca1ce96984372a`.
 | 03 | P0 | Password recovery and account lifecycle | Implemented; SMTP pending | Configure verified email delivery; verify deployed expiry, single-use and session revocation. |
 | 04 | P0 | Security and validation | Implemented; release checks pending | Deployed HTTPS/cookies/headers, MySQL races and private clinic acceptance. |
 | 05 | P0 | Frontend connected to Django | Implemented | Review every authenticated workflow and print view on staging and real devices. |
-| 06 | P0 | Appointments and walk-ins | Implemented | MySQL races, production testing and clinic approval of the provisional 60-minute duration. |
+| 06 | P0 | Appointments and walk-ins | Implemented | MySQL races passed; production testing and clinic approval of the provisional 60-minute duration. |
 | 07 | P0 | Reschedule/cancellation requests and review | Implemented | Deployed workflows and clinic acceptance; charges remain deferred. |
 | 08 | P0 | Customer records, notes and account access | Implemented | Deployed access-denial checks and clinic acceptance. |
 | 09 | P0 | Categories, products, variants, galleries and stock | Implemented | Owner enters actual products/prices; verify durable media, stock races and clinic acceptance. |
 | 10 | P0 | Configurable prescriptions, versions and print | Implemented | Owner approves field/range configuration based on supplied blank form; clinical UAT and printing. |
-| 11 | P0 | POS, partial cash/GCash payments and balances | Implemented | MySQL simultaneous sales/payment checks; deployed reconciliation and clinic acceptance. |
+| 11 | P0 | POS, partial cash/GCash payments and balances | Implemented | MySQL simultaneous sales/payment checks passed; deployed reconciliation and clinic acceptance. |
 | 12 | P0 | Customer order and payment history/status | Implemented | Validate same persisted amounts/status across real deployed roles; full payment required before release. |
 | 13 | P1 | Owner reports, date filters and CSV | Implemented | MySQL/Manila boundary checks and clinic reconciliation against authorized records. |
 | 14 | P1 | Threshold advice and data coverage | Implemented | Owner configures stock thresholds; advice is rule-based, with no invented missing history or supplier lead time. |
 | 15 | P1 | Usability and responsive layouts | Partial | Complete phone/tablet/desktop, keyboard, error recovery and actual clinic task review. |
-| 16 | P0 | Full workflow, failure and concurrent tests | Partial | 98 local workflow/security tests passed; 4 MySQL races await CI result. Deployed failures still need checking. |
+| 16 | P0 | Full workflow, failure and concurrent tests | Partial | 98 local workflow/security tests passed; 4 MySQL races passed in CI; all 102 MySQL tests passed. Deployed failures still need checking. |
 | 17 | P0 | Backups, recovery and monitoring | Prepared | Configure provider schedules/retention and error alerts; test isolated restore of database and media. |
 | 18 | P0 | Clinic UAT and handover | Prepared | Execute the role/task checklist in RELEASE.md; record measured outcomes and obtain clinic acceptance. |
 | 19 | P1 | Favorites and appointment preferences | Implemented | Confirm staff sees preferences without a stock reservation; clinic UAT. |
@@ -155,3 +155,7 @@ Owner configuration, form versions, draft/review/finalization, finalized record 
 Product variants/details and galleries, public filters and product pages, signed-review POS with duplicate-submission protection, partial payments and pickup tracking, favorites/appointment preferences, owner-approved guides/FAQs, date-filtered reports/CSV and owner staff-account controls are connected. Database-backed login/recovery/registration counters work across workers. Password changes and deactivation revoke previous access. Production Docker/Gunicorn/WhiteNoise configuration and a database-aware health endpoint are prepared. Migrations 0009–0012 are required after the prescription milestone.
 
 Local verification: 102 tests discovered, 98 passed and 4 MySQL-only races skipped on SQLite. Static collection, migration consistency and production configuration checks passed. A direct dependency scan reported no known advisories after updating Pillow to 13.0.0. GitHub Actions will run MySQL 8.4 workflow and concurrent transaction checks; consult the actual run before claiming them passed. Production hosting, verified SMTP, provider backups/restoration and clinic UAT remain pending. See RELEASE.md for exact setup, limitations and acceptance tasks.
+
+### Verified MySQL and recovery milestone
+
+Commit `f6a75d4`: all 102 MySQL 8.4 tests passed, including the four transaction races; JavaScript, static collection, migrations and production settings passed. The disposable SQL backup/restore drill verified appointment/prescription/form versions, sale-time prices, payment/change/balance, stock and notes. Full resolved dependency scan: 11 packages, no known advisories. Browser review covered public filters/help, rendered prescription/POS and narrow prescription/report layouts, with no document overflow in those measured previews. Live deployment, SMTP, actual provider backup schedules/restoration, authenticated browser workflows and clinic UAT remain pending.
