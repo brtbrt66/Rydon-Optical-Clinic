@@ -130,7 +130,8 @@ def prescription_rows(value,prefix=''):
 
 @role_page(*ALL)
 def prescription_detail(request,pk):
-    query=Prescription.objects.filter(finalized_at__isnull=False).select_related('appointment__customer','recorded_by')
+    from .prescription_services import display_context
+    query=Prescription.objects.filter(finalized_at__isnull=False).select_related('appointment__customer','recorded_by','form_template')
     if request.user.role=='customer': query=query.filter(appointment__customer=request.user)
     prescription=get_object_or_404(query,pk=pk)
-    return render(request,'clinic/customers/prescription.html',{'prescription':prescription,'details':prescription_rows(prescription.details),'team':request.user.role in TEAM})
+    return render(request,'clinic/customers/prescription.html',{'prescription':prescription,**display_context(prescription),'team':request.user.role in TEAM})

@@ -4,8 +4,14 @@ from . import web_views as web
 from . import appointment_views as appointments
 from . import customer_views as customers
 from . import catalog_views as catalog
+from . import prescription_views as prescriptions
 
 urlpatterns = [
+    path('clinic/prescriptions/', prescriptions.prescription_list, name='prescription-list'),
+    path('clinic/prescriptions/setup/', prescriptions.setup, name='prescription-setup'),
+    path('clinic/prescriptions/exam/<int:appointment_id>/edit/', prescriptions.prescription_edit, name='prescription-edit'),
+    path('clinic/prescriptions/<int:pk>/', prescriptions.review, name='prescription-review'),
+    path('clinic/prescriptions/<int:pk>/finalize/', prescriptions.finalize, name='prescription-finalize'),
     path('eyewear/', catalog.catalog, name='public-catalog'),
     path('clinic/products/', catalog.products, name='catalog-products'),
     path('clinic/products/add/', catalog.product_edit, name='catalog-product-add'),

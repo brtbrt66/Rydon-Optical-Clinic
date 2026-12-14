@@ -96,6 +96,8 @@ class ClinicWorkflowTests(APITestCase):
         self.assertEqual(self.client.get(f"/api/orders/{order.data['id']}/").status_code, 404)
 
     def test_prescription_owner_only_after_completed_exam(self):
+        from .models import PrescriptionTemplate
+        PrescriptionTemplate.objects.create(name='Synthetic approved form', fields=[{'key':'clinic_form','label':'Test field','kind':'text','required':True}], approved_by=self.owner)
         self.as_user(self.alex)
         booking = self.client.post("/api/appointments/", {"service": "eye_exam", "starts_at": self.ten.isoformat()})
         self.as_user(self.owner)

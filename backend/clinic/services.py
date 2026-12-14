@@ -157,24 +157,9 @@ def review_appointment_change(change_id, *, approve, actor):
     return change
 
 
-@transaction.atomic
-def save_prescription(*, appointment, details, actor, finalize=False):
-    if actor.role != User.Role.OWNER:
-        raise ValidationError("Only the optometrist can record a prescription.")
-    if appointment.service != Appointment.Service.EYE_EXAM or appointment.status != Appointment.Status.COMPLETED:
-        raise ValidationError("A completed eye examination is required.")
-    if not isinstance(details, dict) or not details:
-        raise ValidationError({"details": "Enter the approved prescription details."})
-    existing = Prescription.objects.select_for_update().filter(appointment=appointment).first()
-    if existing and existing.finalized_at:
-        raise ValidationError("A finalized prescription is locked.")
-    prescription = existing or Prescription(appointment=appointment, recorded_by=actor)
-    prescription.details = details
-    if finalize:
-        prescription.finalized_at = timezone.now()
-    prescription.save()
-    audit(actor, "prescription_finalized" if finalize else "prescription_drafted", prescription)
-    return prescription
+def save_prescription(**kwargs):
+    from .prescription_services import save
+    return save(**kwargs)
 
 
 @transaction.atomic

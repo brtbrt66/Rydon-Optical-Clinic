@@ -106,9 +106,21 @@ class AppointmentChange(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class PrescriptionTemplate(models.Model):
+    name = models.CharField(max_length=100)
+    fields = models.JSONField(default=list)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='approved_prescription_templates')
+    approved_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-approved_at', '-pk']
+
+
 class Prescription(models.Model):
     appointment = models.OneToOneField(Appointment, on_delete=models.PROTECT, related_name="prescription")
     details = models.JSONField(default=dict, help_text="Clinic-approved prescription fields; draft until finalized.")
+    form_template = models.ForeignKey(PrescriptionTemplate, on_delete=models.PROTECT, null=True, blank=True)
+    revision = models.PositiveIntegerField(default=0)
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recorded_prescriptions")
     finalized_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

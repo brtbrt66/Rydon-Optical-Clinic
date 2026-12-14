@@ -117,3 +117,14 @@ Run migrations 0006 and 0007 before rollout. They add published/category fields,
 Images must be verified JPEG, PNG or WebP and no larger than 5 MB; generated storage filenames avoid unsafe extensions. Replaced/removed images are no longer referenced; old files are retained in storage pending an operational retention/cleanup policy. Configure durable storage, backups and media serving before production.
 
 Verification: 55 Django tests passed, including role/URL/API checks, CSRF, drafts, availability privacy, image validation, categories, duplicates, archival history, stock rules and prescription requirements. System/migration checks, a fresh local migration run, JavaScript syntax and input-rule checks passed. Desktop product/editor and 390-pixel product layouts were inspected using rendered synthetic previews. Full authenticated browser, real-device, production MySQL/concurrency and clinic acceptance checks remain pending.
+
+
+## Configurable prescription workflow
+
+The owner/optometrist configures a versioned form at `/clinic/prescriptions/setup/`. Starting labels follow the blank clinic form supplied on December 14, 2026: date, company, patient, contact number, age, OD/OS Sph/Cyl/Axis/Add, PD, lens type, frame and optometrist. The owner confirms the actual required fields and any clinical limits. No clinical ranges or prescription values are invented or prefilled.
+
+`/clinic/prescriptions/` lists owner drafts/finalized records and completed eye exams awaiting entry; staff sees finalized records only. Draft entry is available from completed eye-exam details. Save, review and explicitly finalize; finalized records are locked and can be printed by authorized staff and the correct customer. Customer views remain under `/account/profile/` and `/account/prescriptions/<id>/`.
+
+Migration 0008 adds prescription form versions and draft revisions. Apply it before rollout. Existing finalized records remain readable and locked. New writes through the API require an approved form; use its field keys, `template_id`, and the current `revision` when updating an existing draft. Unknown keys, invalid configured values, stale drafts and duplicate finalizations are rejected. Form changes create new versions and do not alter prior prescriptions. The completed appointment is locked during creation to serialize competing writes. Audit events record draft/finalization actions without copying clinical values.
+
+Verification: 70 local Django tests passed, including 15 new prescription tests, with synthetic data and SQLite. The form configuration supports text, long text, date, phone, integer, decimal and dropdown fields. Clinical acceptance, browser/print verification and MySQL concurrency remain required before real clinic use.

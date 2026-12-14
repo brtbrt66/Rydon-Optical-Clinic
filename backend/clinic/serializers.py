@@ -68,11 +68,13 @@ class AppointmentChangeSerializer(serializers.ModelSerializer):
 
 
 class PrescriptionSerializer(serializers.ModelSerializer):
+    form_fields = serializers.JSONField(source="form_template.fields", read_only=True)
+    form_name = serializers.CharField(source="form_template.name", read_only=True)
     customer_id = serializers.IntegerField(source="appointment.customer_id", read_only=True)
 
     class Meta:
         model = Prescription
-        fields = ["id", "appointment", "customer_id", "details", "recorded_by", "finalized_at", "created_at", "updated_at"]
+        fields = ["id", "appointment", "customer_id", "details", "form_template", "form_fields", "form_name", "revision", "recorded_by", "finalized_at", "created_at", "updated_at"]
         read_only_fields = fields
 
 
@@ -249,14 +251,16 @@ class PaymentInput(serializers.Serializer):
 
 
 class PrescriptionInput(serializers.Serializer):
+    template_id = WholeNumberField(min_value=1, required=False)
+    revision = WholeNumberField(min_value=0, required=False)
     appointment = WholeNumberField(min_value=1)
     details = serializers.JSONField()
     finalize = serializers.BooleanField(required=False, default=False)
 
     def validate_details(self, value):
         import json
-        if not isinstance(value, dict) or not value:
-            raise serializers.ValidationError('Enter prescription details as a nonempty object.')
+        if not isinstance(value, dict):
+            raise serializers.ValidationError('Enter prescription details as an object.')
         if len(json.dumps(value)) > 20000:
             raise serializers.ValidationError('Prescription details are too long.')
         return value

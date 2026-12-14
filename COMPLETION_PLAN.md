@@ -137,3 +137,11 @@ Owner/Admin (the existing owner/optometrist role) can create/edit categories and
 Custom categories are independent from the product type used to enforce prescription-lens rules. Prescription lenses remain made to order after a finalized eye-exam prescription. No real products were seeded. Migrations 0006–0007 add catalog structure and map existing product types into four default editable categories. Apply migrations before rollout; duplicate SKUs differing only by case must be reconciled before the new uniqueness constraint is applied.
 
 Verification: **55 Django tests passed** locally on SQLite with synthetic data, plus system/migration checks and browser input-rule checks. Migrations applied successfully to a fresh local database. Rendered desktop product/editor layouts and a 390-pixel product layout were visually checked; authenticated full-browser workflows, real-device testing, MySQL race tests, production image storage/backup and clinic UAT remain outstanding.
+
+## Remaining sequence authorized — December 14, 2026
+
+The user authorized continuation through the remaining modules: prescription management; variants/details; product pages/filters; POS/payments/order tracking; favorites tied to appointments; clinic guides/FAQs; reports; deployment and acceptance preparation. Prescription fields are configurable. The supplied blank prescription form is the starting layout. Human clinical approval/UAT and production verification cannot be inferred from automated tests.
+
+### Prescription milestone
+
+Owner configuration, form versions, draft/review/finalization, finalized record locking, print views and role/ownership checks are implemented. 70 Django tests passed locally (15 prescription tests). Migration 0008 adds form versions and revision checks. Clinical limits and required fields are configured by the optometrist; no patient values or unconfirmed medical ranges were seeded. Browser printing, clinical acceptance and production MySQL concurrency remain outstanding.

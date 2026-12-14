@@ -1,0 +1,1 @@
+{% if refraction %}<h2>Refraction</h2><div class="table-scroll"><table class="rx-values"><thead><tr><th>Eye</th><th>Sph</th><th>Cyl</th><th>Axis</th><th>Add</th></tr></thead><tbody>{% for eye in refraction %}<tr><th>{{ eye.eye }}</th>{% for value in eye.values %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
