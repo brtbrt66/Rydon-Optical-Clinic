@@ -76,7 +76,7 @@ jobs:
           docker exec -i rydon-ci-web python -c 'from pathlib import Path; Path("/data/media").mkdir(parents=True, exist_ok=True)'
           docker exec -i rydon-ci-web python -c 'from PIL import Image; Image.new("RGB", (1,1), "white").save("/data/media/persistence-check.png")'
           docker exec -i rydon-ci-web python - < ../.ci/http_probe.py
-          docker restart --time 10 rydon-ci-web
+          docker restart --timeout 10 rydon-ci-web
           docker exec -i rydon-ci-web python - < ../.ci/http_probe.py
       - name: Production container failure logs
         if: failure()
@@ -91,3 +91,8 @@ jobs:
           DJANGO_HSTS_INCLUDE_SUBDOMAINS: '1'
           DJANGO_HSTS_PRELOAD: '1'
         run: python manage.py check --deploy --fail-level WARNING
+      - name: Clean up disposable web resources
+        if: always()
+        run: |
+          docker rm -f rydon-ci-web >/dev/null 2>&1 || true
+          docker volume rm rydon-ci-media >/dev/null 2>&1 || true

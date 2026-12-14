@@ -159,3 +159,7 @@ Local verification: 102 tests discovered, 98 passed and 4 MySQL-only races skipp
 ### Verified MySQL and recovery milestone
 
 Commit `f6a75d4`: all 102 MySQL 8.4 tests passed, including the four transaction races; JavaScript, static collection, migrations and production settings passed. The disposable SQL backup/restore drill verified appointment/prescription/form versions, sale-time prices, payment/change/balance, stock and notes. Full resolved dependency scan: 11 packages, no known advisories. Browser review covered public filters/help, rendered prescription/POS and narrow prescription/report layouts, with no document overflow in those measured previews. Live deployment, SMTP, actual provider backup schedules/restoration, authenticated browser workflows and clinic UAT remain pending.
+
+### Production-container verification
+
+Commit `54f94b3` passed Docker build, real Gunicorn startup and restart with MySQL, unprivileged web processes, HTTP-to-HTTPS redirects, the private report login gate, static assets and persisted catalog image checks. All 102 MySQL tests and the synthetic SQL restore also passed in that run. This is isolated integration evidence, not a live deployment. Paid Rydon hosting remains unprovisioned pending the user's decision. SMTP, owner initialization and clinic acceptance remain required.
