@@ -5,8 +5,8 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404,redirect,render
 from django.views.decorators.http import require_POST
 from rest_framework.exceptions import ValidationError
-from .models import Product,ProductCategory
-from .catalog_forms import ProductForm,CategoryForm,StockForm
+from .models import Product,ProductCategory,ProductFamily,ProductPhoto
+from .catalog_forms import ProductForm,CategoryForm,StockForm,FamilyForm,PhotoForm,CatalogFilter
 from . import catalog_services,services
 from .customer_views import errors
 from .web_views import role_page
@@ -36,8 +36,9 @@ def product_edit(request,pk=None):
     instance=get_object_or_404(Product,pk=pk) if pk else None
     form=ProductForm(request.POST if request.method=='POST' else None,request.FILES if request.method=='POST' else None,instance=instance)
     if request.method=='POST' and form.is_valid():
-        data={key:form.cleaned_data[key] for key in ['name','sku','description','category','price','reorder_minimum','target_stock','published']}
+        data={key:form.cleaned_data[key] for key in ['name','sku','description','category','price','reorder_minimum','target_stock','published','color','size','lens_width','bridge_width','temple_length','featured']}
         data['catalog_category']=form.cleaned_data['catalog_category'].pk
+        data['family']=form.cleaned_data['family'].pk if form.cleaned_data.get('family') else None
         if 'image' in request.FILES: data['image']=request.FILES['image']
         elif form.cleaned_data.get('remove_image'): data['image']=None
         try:
@@ -88,14 +89,58 @@ def stock(request,pk):
 
 def catalog(request):
     categories=ProductCategory.objects.filter(active=True)
-    products=catalog_services.visible_products().order_by('name','pk')
-    selected=request.GET.get('category','');q=request.GET.get('q','')[:150]
-    if selected.isdigit(): products=products.filter(catalog_category_id=selected)
-    if q: products=products.filter(name__icontains=q)
+    products=catalog_services.visible_products()
+    form=CatalogFilter(request.GET)
+    if form.is_valid():
+        values=form.cleaned_data
+        for name,lookup in [('q','name__icontains'),('category','catalog_category'),('shape','family__shape'),('color','color__icontains'),('material','family__material__icontains'),('size','size__icontains')]:
+            if values.get(name): products=products.filter(**{lookup:values[name]})
+        for name,lookup in [('min_price','price__gte'),('max_price','price__lte')]:
+            if values.get(name) is not None: products=products.filter(**{lookup:values[name]})
+        if values['available']: products=products.filter(Q(stock_quantity__gt=0)|Q(category='prescription_lens'))
+        products=products.order_by({'price_low':'price','price_high':'-price','newest':'-created_at'}.get(values['sort'],'name'),'pk')
+    else: products=products.none()
     params=request.GET.copy();params.pop('page',None)
-    return render(request,'clinic/catalog/public.html',{'categories':categories,'page':Paginator(products,12).get_page(request.GET.get('page')),'selected_category':selected,'q':q,'filter_query':params.urlencode()})
+    return render(request,'clinic/catalog/public.html',{'categories':categories,'page':Paginator(products,12).get_page(request.GET.get('page')),'filters':form,'filter_query':params.urlencode()})
 
 
 @role_page('owner')
 def category_options(request):
     return JsonResponse({'categories': list(ProductCategory.objects.filter(active=True).values('id','name'))})
+
+
+@role_page('owner')
+def families(request,pk=None):
+    family=get_object_or_404(ProductFamily,pk=pk) if pk else None
+    form=FamilyForm(request.POST if request.method=='POST' else None,instance=family)
+    if request.method=='POST' and form.is_valid():
+        obj=form.save();services.audit(request.user,'product_family_saved',obj)
+        messages.success(request,'Frame model saved. Assign it to each product variant.');return redirect('catalog-families')
+    return render(request,'clinic/catalog/families.html',page_context(request,form=form,families=ProductFamily.objects.all(),family=family))
+
+@role_page('owner')
+def photos(request,pk):
+    product=get_object_or_404(Product,pk=pk)
+    form=PhotoForm(request.POST if request.method=='POST' else None,request.FILES if request.method=='POST' else None)
+    if request.method=='POST' and form.is_valid():
+        if product.photos.filter(active=True).count()>=10: form.add_error(None,'A product supports up to 10 active gallery photos.')
+        else:
+            photo=form.save(commit=False);photo.product=product;photo.save();services.audit(request.user,'product_photo_added',photo)
+            messages.success(request,'Gallery photo added.');return redirect('catalog-photos',pk=pk)
+    return render(request,'clinic/catalog/photos.html',page_context(request,product=product,form=form,photos=product.photos.all()))
+
+@role_page('owner')
+@require_POST
+def photo_state(request,pk):
+    photo=get_object_or_404(ProductPhoto,pk=pk)
+    state=request.POST.get('state')
+    if state in ['hide','restore']:
+        if state=='restore' and photo.product.photos.filter(active=True).count()>=10: messages.error(request,'Hide a photo before restoring another.')
+        else:
+            photo.active=state=='restore';photo.save(update_fields=['active']);services.audit(request.user,'product_photo_visibility_changed',photo)
+    return redirect('catalog-photos',pk=photo.product_id)
+
+def product_detail(request,pk):
+    product=get_object_or_404(catalog_services.visible_products(),pk=pk)
+    variants=catalog_services.visible_products().filter(family_id=product.family_id).order_by('color','size','pk') if product.family_id else Product.objects.none()
+    return render(request,'clinic/catalog/detail.html',{'product':product,'variants':variants,'photos':product.photos.filter(active=True),'is_favorite':request.user.is_authenticated and request.user.role=='customer' and product.favorites.filter(customer=request.user).exists()})

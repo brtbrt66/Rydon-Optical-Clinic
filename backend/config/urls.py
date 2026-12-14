@@ -18,11 +18,11 @@ from django.contrib import admin
 from django.urls import include, path
 from django.conf import settings
 from django.conf.urls.static import static
+from clinic.media_views import catalog_image
 
 urlpatterns = [
     path("", include("clinic.web_urls")),
     path('admin/', admin.site.urls),
     path('api/', include('clinic.urls')),
+    path('media/<path:name>', catalog_image, name='catalog-image'),
 ]
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

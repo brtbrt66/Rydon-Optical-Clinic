@@ -76,6 +76,7 @@ class Appointment(models.Model):
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     source = models.CharField(max_length=10, choices=Source.choices, default=Source.ONLINE)
     note = models.TextField(blank=True)
+    preferred_products = models.ManyToManyField('Product', blank=True, related_name='preferred_appointments')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_appointments")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -141,6 +142,18 @@ class ProductCategory(models.Model):
         return self.name
 
 
+class ProductFamily(models.Model):
+    SHAPES=[('round','Round'),('square','Square'),('rectangle','Rectangle'),('cat_eye','Cat eye'),('pilot','Pilot'),('browline','Browline'),('other','Other')]
+    name = models.CharField(max_length=150, unique=True)
+    shape = models.CharField(max_length=20, choices=SHAPES, blank=True)
+    material = models.CharField(max_length=100, blank=True)
+    description = models.TextField(blank=True)
+    class Meta:
+        ordering = ['name','pk']
+    def __str__(self):
+        return self.name
+
+
 class Product(models.Model):
     class Category(models.TextChoices):
         FRAME = "frame", "Frame"
@@ -152,6 +165,13 @@ class Product(models.Model):
     name = models.CharField(max_length=150)
     description = models.TextField(blank=True)
     category = models.CharField(max_length=20, choices=Category.choices)
+    family = models.ForeignKey(ProductFamily, on_delete=models.PROTECT, null=True, blank=True, related_name="variants")
+    color = models.CharField(max_length=60, blank=True)
+    size = models.CharField(max_length=40, blank=True)
+    lens_width = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0.01"))])
+    bridge_width = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0.01"))])
+    temple_length = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0.01"))])
+    featured = models.BooleanField(default=False)
     catalog_category = models.ForeignKey(ProductCategory, on_delete=models.PROTECT, null=True, blank=True, related_name="products")
     published = models.BooleanField(default=True)
     price = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
@@ -171,6 +191,16 @@ class Product(models.Model):
         return self.category == self.Category.PRESCRIPTION_LENS
 
 
+class ProductPhoto(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name='photos')
+    image = models.ImageField(upload_to=catalog_image_path)
+    alt_text = models.CharField(max_length=150, blank=True)
+    display_order = models.PositiveIntegerField(default=0)
+    active = models.BooleanField(default=True)
+    class Meta:
+        ordering = ['display_order','pk']
+
+
 class Order(models.Model):
     class Status(models.TextChoices):
         ORDERED = "ordered", "Ordered"
@@ -180,6 +210,9 @@ class Order(models.Model):
 
     customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ORDERED)
+    prescription = models.ForeignKey(Prescription, on_delete=models.PROTECT, null=True, blank=True, related_name="orders")
+    submission_key = models.UUIDField(unique=True, null=True, blank=True, editable=False)
+    submission_fingerprint = models.CharField(max_length=64, blank=True, editable=False)
     total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_orders")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
@@ -227,6 +260,8 @@ class Payment(models.Model):
         CASH = "cash", "Cash"
         GCASH = "gcash", "GCash"
 
+    submission_key = models.UUIDField(unique=True, null=True, blank=True, editable=False)
+    submission_fingerprint = models.CharField(max_length=64, blank=True, editable=False)
     order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="payments")
     method = models.CharField(max_length=6, choices=Method.choices)
     amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
@@ -244,3 +279,31 @@ class AuditEvent(models.Model):
     object_id = models.PositiveBigIntegerField()
     changed_fields = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
+
+
+class Favorite(models.Model):
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='favorites')
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name='favorites')
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['customer','product'], name='unique_customer_favorite')]
+        ordering = ['-created_at','-pk']
+
+class ClinicContent(models.Model):
+    KINDS=[('guide','Eyewear guide'),('faq','Frequently asked question'),('policy','Clinic policy')]
+    title = models.CharField(max_length=150)
+    slug = models.SlugField(max_length=160, unique=True)
+    kind = models.CharField(max_length=10, choices=KINDS, default='guide')
+    body = models.TextField(max_length=12000)
+    display_order = models.PositiveIntegerField(default=0)
+    published = models.BooleanField(default=False)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    updated_at = models.DateTimeField(auto_now=True)
+    class Meta:
+        ordering = ['display_order','title','pk']
+
+
+class AuthWindow(models.Model):
+    key = models.CharField(max_length=64, unique=True)
+    attempts = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)

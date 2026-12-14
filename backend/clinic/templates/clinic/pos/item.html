@@ -1,0 +1,1 @@
+<section class="appointment-card"><h2>Sale item</h2>{% for field in item %}<div class="field-group"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}<div class="field-errors">{{ field.errors }}</div></div>{% endfor %}{{ item.non_field_errors }}</section>

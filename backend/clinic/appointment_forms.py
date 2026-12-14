@@ -1,7 +1,7 @@
 from datetime import datetime, time
 from django import forms
 from django.utils import timezone
-from .models import Appointment, User
+from .models import Appointment, User, Product
 from .validation import phone_validator
 from .services import available_slots
 
@@ -12,6 +12,7 @@ class CustomerChoice(forms.ModelChoiceField):
 
 
 class BookingForm(forms.Form):
+    preferred_products = forms.ModelMultipleChoiceField(queryset=Product.objects.none(), required=False, label="Preferred frames (optional)", help_text="Preferences help staff prepare; they do not reserve stock.")
     service = forms.ChoiceField(choices=Appointment.Service.choices)
     date = forms.DateField(widget=forms.DateInput(attrs={'type':'date'}))
     time = forms.ChoiceField(choices=[], label='Available time')
@@ -19,6 +20,11 @@ class BookingForm(forms.Form):
 
     def __init__(self, *args, customer=None, appointment=None, **kwargs):
         super().__init__(*args, **kwargs)
+        from .catalog_services import visible_products
+        self.fields['preferred_products'].queryset = visible_products().order_by('name')
+        self.fields['preferred_products'].label_from_instance = lambda p: f'{p.name} · {p.color} {p.size} · {p.sku}'
+        if appointment:
+            self.fields.pop('preferred_products')
         self.fields['date'].widget.attrs['min'] = timezone.localdate().isoformat()
         self.initial.setdefault('date', timezone.localdate().isoformat())
         self.initial.setdefault('service', Appointment.Service.EYE_EXAM)

@@ -9,7 +9,7 @@ def owner(actor):
 
 def visible_products():
     from django.db.models import Q
-    return Product.objects.filter(active=True,published=True).filter(Q(catalog_category__active=True)|Q(catalog_category__isnull=True)).select_related('catalog_category')
+    return Product.objects.filter(active=True,published=True).filter(Q(catalog_category__active=True)|Q(catalog_category__isnull=True)).select_related('catalog_category','family')
 
 @transaction.atomic
 def save_product(*,actor,data,instance=None,initial_stock=0):

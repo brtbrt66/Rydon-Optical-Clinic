@@ -1,6 +1,6 @@
 # Rydon Optical Clinic — System Completion Plan
 
-Updated: December 10, 2026 (Asia/Manila)
+Updated: December 14, 2026 (Asia/Manila)
 
 ## How completion is tracked
 
@@ -14,26 +14,30 @@ This baseline reflects source commit `4deeea63a3447383b8de8e4715ca1ce96984372a`.
 
 ## Completion chart
 
-| ID | Priority | Work item | Current status | Completion / acceptance criteria |
+“Implemented” means the connected code and specified tests exist. Deployment and clinic acceptance are tracked separately; this is not a claim of live readiness.
+
+| ID | Priority | Work item | Current status | Remaining acceptance work |
 | --- | --- | --- | --- | --- |
-| 01 | P0 | Django hosting and MySQL | To do | Deploy Django with MySQL, apply migrations, serve static assets, configure durable image storage and HTTPS, and verify startup and health. The live link runs the actual application. |
-| 02 | P0 | Customer and clinic authentication | Partial | Login, registration, logout and protected dashboards exist locally. Verify them on the deployed application; owner creates staff accounts; wrong-role and inactive accounts are denied. Customer login remains public and clinic login uses a separate direct URL. |
-| 03 | P0 | Password recovery and account lifecycle | Partial | Reset flow exists. Configure SMTP, verify email delivery, expiry and single use, check password changes invalidate prior sessions/tokens as intended, and verify deactivation removes access. |
-| 04 | P0 | Security hardening | Partial | RBAC, CSRF and validation exist. Complete the security checklist below, fix discovered issues, and retain test evidence. |
-| 05 | P0 | Frontend and Django integration | Partial | Connect all approved screens to actual records; remove sample records from operational pages; preserve Rydon branding, teal layout and eyewear-only imagery. Provide loading, error and empty states. |
-| 06 | P0 | Appointment booking | Implemented locally | Booking/history/walk-in screens and API are connected and covered by automated tests. Verify deployed flows, MySQL concurrency and clinic-approved duration; enforce the single branch's daily 8 AM–6 PM hours, approved durations, resource availability and conflict prevention. Support online and staff-created walk-in bookings. |
-| 07 | P0 | Rescheduling and cancellation | Implemented locally | Customer request and staff review screens are connected and covered by automated tests. Deployed verification and clinic UAT remain. Keep the original slot until approval, recheck the new slot, release cancelled slots after approval, and show updated status to both parties. |
-| 08 | P0 | Customer records and accounts | Implemented locally | Searchable records, editing, private notes, customer histories, activation and revocation screens/API are connected; deployment, browser/mobile review and UAT remain. restrict private notes and customer information by role; prevent account duplication and unauthorized password or role changes. |
-| 09 | P0 | Products, photos and stock | Implemented locally | Owner product/category screens, uploads, drafts, archiving, staff stock screens and public catalog are connected. Production storage, MySQL verification and clinic UAT remain. Owner adds real products, photos, categories and prices. Staff can record permitted stock changes. Validate uploads, retain movement history, and verify availability updates after a sale. |
-| 10 | P0 | Prescription workflow | Partial | API and access rules exist. Obtain the clinic-approved prescription fields, build the owner form, validate those fields, finalize after the eye exam, and expose finalized records read-only to authorized staff and the correct customer. |
-| 11 | P0 | POS, orders and payments | Partial | API exists. Connect the POS and payment screens. Verify cash tendered/change, GCash reference recording, down payments, balance payments, price snapshots, stock deductions and transaction history. |
-| 12 | P0 | Order status and customer account | Partial | Show Ordered → Preparing → Ready for Pickup → Released. Customer sees only their own orders, payments, balance and finalized prescriptions. Team views show the same persisted status. |
-| 13 | P1 | Dashboards and reports | Partial | Basic queries and protected dashboard pages exist. Complete approved dashboard layouts, owner reports, date filters and totals, and reconcile every displayed figure with source records. |
-| 14 | P1 | Inventory advice and data quality | Partial | Rule-based advice exists. Validate stock thresholds and sales counts against approved examples. Show actual data coverage, handle missing history honestly, and exclude supplier delivery-time calculations. |
-| 15 | P1 | User-friendly interface | Partial | Complete the usability checklist below; verify desktop and mobile layouts and realistic customer, staff and owner task flows. |
-| 16 | P0 | Full workflow and failure testing | To do | Test every role through the full application, including concurrent booking/sales, repeated submissions, invalid input, network errors and access denial. Resolve release-blocking defects and rerun affected tests. |
-| 17 | P0 | Backups, recovery and operations | To do | Configure database/media backups, test restoration in an isolated environment, protect secrets, record deployment/migration steps, and configure error monitoring. |
-| 18 | P0 | Clinic acceptance and handover | To do | Clinic staff and owner complete UAT with representative cases; record results, fix blocking issues, provide account/setup instructions and a short user guide, and obtain acceptance before live clinic use. |
+| 01 | P0 | Django hosting, MySQL, durable images | Prepared | Approve additional hosting budget, provision a new Rydon project, configure environment/volumes and verify actual deployment. |
+| 02 | P0 | Customer and separate clinic login, staff accounts | Implemented | Verify production login and proxy client-IP identity; initialize sole owner privately. |
+| 03 | P0 | Password recovery and account lifecycle | Implemented; SMTP pending | Configure verified email delivery; verify deployed expiry, single-use and session revocation. |
+| 04 | P0 | Security and validation | Implemented; release checks pending | Deployed HTTPS/cookies/headers, MySQL races and private clinic acceptance. |
+| 05 | P0 | Frontend connected to Django | Implemented | Review every authenticated workflow and print view on staging and real devices. |
+| 06 | P0 | Appointments and walk-ins | Implemented | MySQL races, production testing and clinic approval of the provisional 60-minute duration. |
+| 07 | P0 | Reschedule/cancellation requests and review | Implemented | Deployed workflows and clinic acceptance; charges remain deferred. |
+| 08 | P0 | Customer records, notes and account access | Implemented | Deployed access-denial checks and clinic acceptance. |
+| 09 | P0 | Categories, products, variants, galleries and stock | Implemented | Owner enters actual products/prices; verify durable media, stock races and clinic acceptance. |
+| 10 | P0 | Configurable prescriptions, versions and print | Implemented | Owner approves field/range configuration based on supplied blank form; clinical UAT and printing. |
+| 11 | P0 | POS, partial cash/GCash payments and balances | Implemented | MySQL simultaneous sales/payment checks; deployed reconciliation and clinic acceptance. |
+| 12 | P0 | Customer order and payment history/status | Implemented | Validate same persisted amounts/status across real deployed roles; full payment required before release. |
+| 13 | P1 | Owner reports, date filters and CSV | Implemented | MySQL/Manila boundary checks and clinic reconciliation against authorized records. |
+| 14 | P1 | Threshold advice and data coverage | Implemented | Owner configures stock thresholds; advice is rule-based, with no invented missing history or supplier lead time. |
+| 15 | P1 | Usability and responsive layouts | Partial | Complete phone/tablet/desktop, keyboard, error recovery and actual clinic task review. |
+| 16 | P0 | Full workflow, failure and concurrent tests | Partial | 98 local workflow/security tests passed; 4 MySQL races await CI result. Deployed failures still need checking. |
+| 17 | P0 | Backups, recovery and monitoring | Prepared | Configure provider schedules/retention and error alerts; test isolated restore of database and media. |
+| 18 | P0 | Clinic UAT and handover | Prepared | Execute the role/task checklist in RELEASE.md; record measured outcomes and obtain clinic acceptance. |
+| 19 | P1 | Favorites and appointment preferences | Implemented | Confirm staff sees preferences without a stock reservation; clinic UAT. |
+| 20 | P1 | Clinic guides, FAQs and policies | Implemented | Owner reviews and publishes actual clinic content; unpublished drafts stay private. |
 
 **Priority:** P0 = required before live clinic use. P1 = required to complete the agreed system, following core operations.
 
@@ -145,3 +149,9 @@ The user authorized continuation through the remaining modules: prescription man
 ### Prescription milestone
 
 Owner configuration, form versions, draft/review/finalization, finalized record locking, print views and role/ownership checks are implemented. 70 Django tests passed locally (15 prescription tests). Migration 0008 adds form versions and revision checks. Clinical limits and required fields are configured by the optometrist; no patient values or unconfirmed medical ranges were seeded. Browser printing, clinical acceptance and production MySQL concurrency remain outstanding.
+
+## Remaining-module implementation — December 14, 2026
+
+Product variants/details and galleries, public filters and product pages, signed-review POS with duplicate-submission protection, partial payments and pickup tracking, favorites/appointment preferences, owner-approved guides/FAQs, date-filtered reports/CSV and owner staff-account controls are connected. Database-backed login/recovery/registration counters work across workers. Password changes and deactivation revoke previous access. Production Docker/Gunicorn/WhiteNoise configuration and a database-aware health endpoint are prepared. Migrations 0009–0012 are required after the prescription milestone.
+
+Local verification: 102 tests discovered, 98 passed and 4 MySQL-only races skipped on SQLite. Static collection, migration consistency and production configuration checks passed. A direct dependency scan reported no known advisories after updating Pillow to 13.0.0. GitHub Actions will run MySQL 8.4 workflow and concurrent transaction checks; consult the actual run before claiming them passed. Production hosting, verified SMTP, provider backups/restoration and clinic UAT remain pending. See RELEASE.md for exact setup, limitations and acceptance tasks.

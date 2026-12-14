@@ -2,9 +2,10 @@
 
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+import hashlib,json
 
 from django.conf import settings
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError, PermissionDenied
@@ -27,6 +28,12 @@ def service_resource(service):
 
 def slot_end(start):
     return start + timedelta(minutes=settings.RYDON_SLOT_MINUTES)
+
+
+def day_bounds(day):
+    """Local calendar-day bounds without requiring MySQL timezone tables."""
+    return (timezone.make_aware(datetime.combine(day, time.min)),
+            timezone.make_aware(datetime.combine(day + timedelta(days=1), time.min)))
 
 
 def validate_slot(start):
@@ -61,12 +68,12 @@ def ensure_free(resource, start, exclude_id=None, customer=None):
 
 
 @transaction.atomic
-def create_appointment(*, customer, service, start, actor, source="online", note=""):
+def create_appointment(*, customer, service, start, actor, source="online", note="", preferred_product_ids=None):
+    customer = User.objects.select_for_update().get(pk=customer.pk)
     if customer.role != User.Role.CUSTOMER or not customer.is_active:
         raise ValidationError({"customer": "Select an active customer account."})
     if actor.role == User.Role.CUSTOMER and (actor.pk != customer.pk or source != "online"):
         raise PermissionDenied()
-    User.objects.select_for_update().get(pk=customer.pk)
     validate_slot(start)
     resource = service_resource(service)
     lock_schedule(resource, start)
@@ -75,6 +82,13 @@ def create_appointment(*, customer, service, start, actor, source="online", note
         customer=customer, service=service, resource=resource, starts_at=start,
         ends_at=slot_end(start), created_by=actor, source=source, note=note,
     )
+    if preferred_product_ids:
+        from .catalog_services import visible_products
+        ids=set(preferred_product_ids)
+        products=list(visible_products().filter(pk__in=ids))
+        if len(products)!=len(ids) or len(ids)>10:
+            raise ValidationError({'preferred_products':'Select up to 10 published available catalog products.'})
+        appointment.preferred_products.set(products)
     audit(actor, "appointment_created", appointment)
     return appointment
 
@@ -188,8 +202,18 @@ def change_stock(*, product_id, delta, reason, actor, order=None):
 
 
 @transaction.atomic
-def create_order(*, customer, item_data, actor):
-    if customer.role != User.Role.CUSTOMER:
+def create_order(*, customer, item_data, actor, prescription_id=None, submission_key=None, expected_total=None):
+    if actor.role not in ['owner','staff'] or not actor.is_active:
+        raise PermissionDenied()
+    customer = User.objects.select_for_update().get(pk=customer.pk)
+    fingerprint=hashlib.sha256(json.dumps({'customer':customer.pk,'items':sorted(item_data,key=lambda x:x['product_id']),'prescription':prescription_id},sort_keys=True).encode()).hexdigest()
+    if submission_key:
+        previous=Order.objects.filter(submission_key=submission_key).first()
+        if previous:
+            if previous.created_by_id != actor.pk or previous.submission_fingerprint != fingerprint:
+                raise ValidationError('This sale submission has already been used for a different request.')
+            return previous
+    if customer.role != User.Role.CUSTOMER or not customer.is_active:
         raise ValidationError({"customer": "Select a customer account."})
     if not item_data:
         raise ValidationError({"items": "Add at least one product."})
@@ -202,8 +226,12 @@ def create_order(*, customer, item_data, actor):
     if any(p.catalog_category_id and not p.catalog_category.active for p in products.values()):
         raise ValidationError({'items':'A product category is archived.'})
     needs_rx = any(products[row["product_id"]].available_to_order for row in item_data)
-    if needs_rx and not Prescription.objects.filter(appointment__customer=customer, finalized_at__isnull=False).exists():
-        raise ValidationError({"items": "A finalized eye-exam prescription is required for prescription lenses."})
+    prescription=None
+    if needs_rx or prescription_id:
+        query=Prescription.objects.filter(appointment__customer=customer,finalized_at__isnull=False).order_by('-finalized_at','-pk')
+        prescription=query.filter(pk=prescription_id).first() if prescription_id else query.first()
+        if not prescription:
+            raise ValidationError({'prescription':'Select a finalized prescription belonging to this customer.'})
     total = Decimal("0.00")
     for row in item_data:
         quantity = row["quantity"]
@@ -215,7 +243,13 @@ def create_order(*, customer, item_data, actor):
         total += product.price * quantity
     if total > Decimal("9999999999.99"):
         raise ValidationError({"items": "Order total exceeds the supported amount."})
-    order = Order.objects.create(customer=customer, total=total, created_by=actor)
+    if expected_total is not None and total != Decimal(str(expected_total)):
+        raise ValidationError('Product prices changed. Review the current total before confirming.')
+    try:
+        with transaction.atomic():
+            order = Order.objects.create(customer=customer, total=total, created_by=actor, prescription=prescription, submission_key=submission_key, submission_fingerprint=fingerprint)
+    except IntegrityError as exc:
+        raise ValidationError('This sale submission has already been used. Reload the POS.') from exc
     for row in item_data:
         product = products[row["product_id"]]
         OrderItem.objects.create(order=order, product=product, quantity=row["quantity"], unit_price=product.price)
@@ -226,9 +260,18 @@ def create_order(*, customer, item_data, actor):
 
 
 @transaction.atomic
-def record_payment(*, order_id, amount, method, actor, cash_tendered=None, gcash_reference=""):
+def record_payment(*, order_id, amount, method, actor, cash_tendered=None, gcash_reference="", submission_key=None):
+    if actor.role not in ['owner','staff'] or not actor.is_active:
+        raise PermissionDenied()
     order = Order.objects.select_for_update().get(pk=order_id)
     amount = Decimal(str(amount))
+    fingerprint=hashlib.sha256(json.dumps({'order':order_id,'amount':str(amount),'method':method,'cash':str(cash_tendered),'reference':gcash_reference.strip().upper()},sort_keys=True).encode()).hexdigest()
+    if submission_key:
+        previous=Payment.objects.filter(submission_key=submission_key).first()
+        if previous:
+            if previous.recorded_by_id != actor.pk or previous.submission_fingerprint != fingerprint:
+                raise ValidationError('This payment submission has already been used for a different request.')
+            return previous
     if amount <= 0 or amount > order.balance:
         raise ValidationError({"amount": "Payment must be positive and no more than the outstanding balance."})
     if method == Payment.Method.CASH:
@@ -250,17 +293,25 @@ def record_payment(*, order_id, amount, method, actor, cash_tendered=None, gcash
         change = Decimal("0.00")
     else:
         raise ValidationError({"method": "Use cash or GCash."})
-    payment = Payment.objects.create(order=order, method=method, amount=amount, cash_tendered=tendered, change=change, gcash_reference=gcash_reference if method == Payment.Method.GCASH else None, recorded_by=actor)
+    try:
+        with transaction.atomic():
+            payment = Payment.objects.create(order=order, method=method, amount=amount, cash_tendered=tendered, change=change, gcash_reference=gcash_reference if method == Payment.Method.GCASH else None, recorded_by=actor, submission_key=submission_key, submission_fingerprint=fingerprint)
+    except IntegrityError as exc:
+        raise ValidationError('This reference or payment submission has already been recorded.') from exc
     audit(actor, "payment_recorded", payment)
     return payment
 
 
 @transaction.atomic
 def set_order_status(order_id, status, actor):
+    if actor.role not in ["owner","staff"] or not actor.is_active:
+        raise PermissionDenied()
     order = Order.objects.select_for_update().get(pk=order_id)
     transitions = {Order.Status.ORDERED: Order.Status.PREPARING, Order.Status.PREPARING: Order.Status.READY, Order.Status.READY: Order.Status.RELEASED}
     if transitions.get(order.status) != status:
         raise ValidationError({"status": "Follow Ordered → Preparing → Ready for Pickup → Released."})
+    if status == Order.Status.RELEASED and order.balance > 0:
+        raise ValidationError({"status":"Settle the remaining balance before releasing the order."})
     order.status = status
     order.save(update_fields=["status", "updated_at"])
     audit(actor, "order_status_changed", order)

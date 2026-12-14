@@ -11,6 +11,7 @@ from django.views.decorators.cache import never_cache
 from .catalog_services import visible_products
 from .forms import CustomerRegistrationForm, LoginForm
 from .models import Appointment, Order, Product, User
+from .services import day_bounds
 
 
 def dashboard_route(user):
@@ -72,7 +73,8 @@ def customer_dashboard(request):
 
 @role_page(User.Role.STAFF, User.Role.OWNER)
 def clinic_dashboard(request):
-    appointments = Appointment.objects.filter(starts_at__date=timezone.localdate()).exclude(status='cancelled')
+    begin, end = day_bounds(timezone.localdate())
+    appointments = Appointment.objects.filter(starts_at__gte=begin, starts_at__lt=end).exclude(status='cancelled').select_related('customer').order_by('starts_at')
     return render(request, 'clinic/clinic_dashboard.html', {'appointments': appointments, 'appointment_count': appointments.count(), 'pending_count': Appointment.objects.filter(status='pending').count(), 'ready_count': Order.objects.filter(status='ready').count(), 'low_stock_count': Product.objects.filter(active=True, stock_quantity__lte=F('reorder_minimum')).exclude(category='prescription_lens').count(), 'is_owner': request.user.role == User.Role.OWNER})
 
 

@@ -1,0 +1,67 @@
+name: Clinic verification
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ephemeral-ci-only
+          MYSQL_DATABASE: rydon
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pephemeral-ci-only"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DJANGO_DEBUG: '1'
+      DB_ENGINE: mysql
+      DB_NAME: rydon
+      DB_USER: root
+      DB_PASSWORD: ephemeral-ci-only
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r requirements.txt pip-audit
+      - name: Collect static files and check migrations
+        run: |
+          python manage.py collectstatic --noinput
+          python manage.py makemigrations --check --dry-run
+          python manage.py migrate --noinput
+          python manage.py check
+      - name: MySQL workflows and concurrent transactions
+        run: python manage.py test --noinput
+      - name: Browser input rules and JavaScript syntax
+        run: |
+          node --test clinic/static/clinic/validation.test.cjs
+          for script in clinic/static/clinic/*.js; do node --check "$script"; done
+      - name: Dependency advisories
+        run: pip-audit -r requirements.txt --disable-pip --no-deps
+      - name: Production configuration checks
+        env:
+          DJANGO_DEBUG: '0'
+          DJANGO_SECRET_KEY: CI-only-production-check-key-long-enough-to-pass-no-live-use-24680
+          DJANGO_ALLOWED_HOSTS: clinic.example.com
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://clinic.example.com
+          DJANGO_SECURE_PROXY_SSL_HEADER: '1'
+          DJANGO_HSTS_INCLUDE_SUBDOMAINS: '1'
+          DJANGO_HSTS_PRELOAD: '1'
+        run: python manage.py check --deploy --fail-level WARNING

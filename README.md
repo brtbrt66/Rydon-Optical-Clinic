@@ -1,6 +1,8 @@
 # Rydon Optical Clinic
 
-The Django application in `backend/` provides clinic APIs, input validation, customer registration, separate customer and clinic login, password reset, logout, protected dashboards, appointment management screens, and customer records/account management.
+The Django application in `backend/` provides separate customer and clinic login, owner-controlled staff accounts, appointments, customer records, configurable prescriptions, catalog categories/variants/photos, POS, cash/GCash payments, order tracking, favorites, clinic guides, and owner reports. All operational screens use stored records and role/ownership checks.
+
+See [release and acceptance guide](RELEASE.md) for deployment settings, backup/recovery steps and the checks that still require a deployed environment or clinic acceptance. The blank prescription photo informed the configurable starting form; no patient records or real product inventory are seeded.
 
 Start with [backend setup](backend/README.md). Customer login is `/login/`; staff and owner login is `/clinic/login/` and is intentionally absent from public navigation. Signed-in users can access `/appointments/`; the team can record walk-ins and review change requests.
 

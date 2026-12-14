@@ -50,7 +50,8 @@ def appointment_list(request):
     if filters.is_valid():
         data = filters.cleaned_data
         if data.get('date'):
-            query = query.filter(starts_at__date=data['date'])
+            begin, end = services.day_bounds(data['date'])
+            query = query.filter(starts_at__gte=begin, starts_at__lt=end)
         if data.get('status'):
             query = query.filter(status=data['status'])
         if team and data.get('q'):
@@ -90,6 +91,10 @@ def book(request, walk_in=False):
     form_class=WalkInForm if walk_in else BookingForm
     refresh=request.method=='POST' and request.POST.get('action')=='load'
     initial=request.POST.dict() if refresh else request.GET.dict()
+    if request.method=='GET' and request.GET.get('preferred_product','').isdigit():
+        initial['preferred_products']=[request.GET['preferred_product']]
+    elif refresh:
+        initial['preferred_products']=request.POST.getlist('preferred_products')
     selected_customer = request.user if not walk_in else None
     if walk_in:
         selected_id = (request.POST if request.method == 'POST' else request.GET).get('customer', '')
@@ -103,7 +108,7 @@ def book(request, walk_in=False):
                 customer=data.get('customer') if walk_in else request.user
                 if customer is None:
                     customer=customer_services.create_customer(actor=request.user, data={key:data.get(key, '') for key in ['email','first_name','last_name','phone']}).user
-                appointment=services.create_appointment(customer=customer,service=data['service'],start=form.start,actor=request.user,source='walk_in' if walk_in else 'online',note=data.get('note',''))
+                appointment=services.create_appointment(customer=customer,service=data['service'],start=form.start,actor=request.user,source='walk_in' if walk_in else 'online',note=data.get('note',''),preferred_product_ids=[p.pk for p in data.get('preferred_products',[])])
         except ValidationError as exc:
             form.add_error(None,errors(exc.detail))
         except IntegrityError:

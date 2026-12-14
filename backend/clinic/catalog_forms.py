@@ -1,5 +1,5 @@
 from django import forms
-from .models import Product, ProductCategory
+from .models import Product, ProductCategory, ProductFamily, ProductPhoto
 from .catalog_validation import validate_catalog_image
 
 class ProductForm(forms.ModelForm):
@@ -8,8 +8,8 @@ class ProductForm(forms.ModelForm):
     image=forms.ImageField(required=False,validators=[validate_catalog_image],widget=forms.FileInput(attrs={'accept':'image/jpeg,image/png,image/webp'}))
     class Meta:
         model=Product
-        fields=['name','sku','description','catalog_category','category','price','image','remove_image','initial_stock','reorder_minimum','target_stock','published']
-        labels={'name':'Product name','sku':'SKU','image':'Product photo','catalog_category':'Category','category':'Product type','published':'Visible on website','reorder_minimum':'Minimum stock','target_stock':'Target stock'}
+        fields=['name','sku','family','color','size','description','catalog_category','category','price','lens_width','bridge_width','temple_length','image','remove_image','initial_stock','reorder_minimum','target_stock','featured','published']
+        labels={'name':'Product name','sku':'SKU','image':'Product photo','catalog_category':'Category','category':'Product type','published':'Visible on website','reorder_minimum':'Minimum stock','target_stock':'Target stock','family':'Frame model / variant group','lens_width':'Lens width (mm)','bridge_width':'Bridge width (mm)','temple_length':'Temple length (mm)'}
         widgets={'description':forms.Textarea(attrs={'rows':3}),'price':forms.NumberInput(attrs={'min':'0.01','step':'0.01'})}
         help_texts={'category':'Prescription lenses are made to order after an eye exam. Other product types use shelf stock.'}
     def __init__(self,*args,**kwargs):
@@ -56,4 +56,39 @@ class StockForm(forms.Form):
         data=super().clean()
         if data.get('delta')==0: self.add_error('delta','Enter a nonzero quantity.')
         if data.get('reason')=='receipt' and data.get('delta',0)<0: self.add_error('delta','Stock receipts must be positive.')
+        return data
+
+
+class FamilyForm(forms.ModelForm):
+    class Meta:
+        model=ProductFamily
+        fields=['name','shape','material','description']
+        widgets={'description':forms.Textarea(attrs={'rows':3})}
+    def clean_name(self):
+        name=self.cleaned_data['name'].strip()
+        if ProductFamily.objects.filter(name__iexact=name).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError('This frame model already exists.')
+        return name
+
+class PhotoForm(forms.ModelForm):
+    image=forms.ImageField(validators=[validate_catalog_image],widget=forms.FileInput(attrs={'accept':'image/jpeg,image/png,image/webp'}))
+    class Meta:
+        model=ProductPhoto
+        fields=['image','alt_text','display_order']
+
+class CatalogFilter(forms.Form):
+    q=forms.CharField(required=False,max_length=150,label='Search eyewear')
+    category=forms.ModelChoiceField(queryset=ProductCategory.objects.filter(active=True),required=False,empty_label='All categories')
+    shape=forms.ChoiceField(choices=[('','All shapes')]+ProductFamily.SHAPES,required=False)
+    color=forms.CharField(required=False,max_length=60)
+    material=forms.CharField(required=False,max_length=100)
+    size=forms.CharField(required=False,max_length=40)
+    min_price=forms.DecimalField(required=False,min_value=0,max_digits=12,decimal_places=2,label='Minimum price (₱)')
+    max_price=forms.DecimalField(required=False,min_value=0,max_digits=12,decimal_places=2,label='Maximum price (₱)')
+    available=forms.BooleanField(required=False,label='Show available products only')
+    sort=forms.ChoiceField(required=False,choices=[('','Name A–Z'),('price_low','Price: low to high'),('price_high','Price: high to low'),('newest','Newest')])
+    def clean(self):
+        data=super().clean()
+        if data.get('min_price') is not None and data.get('max_price') is not None and data['min_price']>data['max_price']:
+            self.add_error('max_price','Maximum price must meet or exceed minimum.')
         return data

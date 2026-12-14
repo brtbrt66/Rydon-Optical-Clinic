@@ -5,8 +5,33 @@ from . import appointment_views as appointments
 from . import customer_views as customers
 from . import catalog_views as catalog
 from . import prescription_views as prescriptions
+from . import pos_views as pos
+from . import content_views as content
+from . import report_views,staff_views
 
 urlpatterns = [
+    path('clinic/staff/', staff_views.staff_accounts, name='staff-accounts'),
+    path('clinic/staff/<int:pk>/state/', staff_views.staff_state, name='staff-state'),
+    path('account/password/', staff_views.change_password, name='account-password'),
+    path('clinic/reports/', report_views.reports, name='clinic-reports'),
+    path('account/favorites/', content.favorites, name='customer-favorites'),
+    path('account/favorites/<int:pk>/', content.favorite_action, name='favorite-action'),
+    path('help/', content.help_page, name='help-page'),
+    path('help/<slug:slug>/', content.article, name='help-article'),
+    path('clinic/content/', content.content_editor, name='content-editor'),
+    path('clinic/content/<int:pk>/edit/', content.content_editor, name='content-edit'),
+    path('clinic/sales/', pos.sales, name='pos-list'),
+    path('clinic/sales/new/', pos.new_sale, name='pos-new'),
+    path('clinic/sales/confirm/', pos.confirm_sale, name='pos-confirm'),
+    path('clinic/sales/prescriptions/', pos.customer_prescriptions, name='pos-customer-prescriptions'),
+    path('clinic/sales/<int:pk>/', pos.order_detail, name='pos-order'),
+    path('clinic/sales/<int:pk>/status/', pos.order_status, name='pos-order-status'),
+    path('account/payments/<int:pk>/record/', pos.payment_record, name='payment-record'),
+    path('eyewear/<int:pk>/', catalog.product_detail, name='public-product'),
+    path('clinic/frame-models/', catalog.families, name='catalog-families'),
+    path('clinic/frame-models/<int:pk>/edit/', catalog.families, name='catalog-family-edit'),
+    path('clinic/products/<int:pk>/photos/', catalog.photos, name='catalog-photos'),
+    path('clinic/product-photos/<int:pk>/state/', catalog.photo_state, name='catalog-photo-state'),
     path('clinic/prescriptions/', prescriptions.prescription_list, name='prescription-list'),
     path('clinic/prescriptions/setup/', prescriptions.setup, name='prescription-setup'),
     path('clinic/prescriptions/exam/<int:appointment_id>/edit/', prescriptions.prescription_edit, name='prescription-edit'),

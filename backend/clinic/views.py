@@ -9,7 +9,7 @@ from django.contrib.auth import authenticate
 from django.contrib.auth.forms import PasswordResetForm
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
-from django.db import transaction
+from django.db import transaction, connection, DatabaseError
 from django.db.models import Count, F, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -54,8 +54,16 @@ def team(user):
 
 class HealthView(APIView):
     permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = []
 
     def get(self, request):
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT 1')
+                cursor.fetchone()
+        except DatabaseError:
+            return Response({'status': 'unavailable'}, status=503)
         return Response({"status": "ok"})
 
 
@@ -178,16 +186,10 @@ class StaffDetailView(APIView):
     permission_classes = [IsOwner]
 
     def patch(self, request, pk):
-        user = get_object_or_404(User, pk=pk, role=User.Role.STAFF)
         if "is_active" not in request.data or not isinstance(request.data["is_active"], bool):
             raise ValidationError({"is_active": "Supply true or false."})
-        user.is_active = request.data["is_active"]
-        if not user.is_active:
-            user.session_version += 1
-        user.save(update_fields=["is_active", "session_version"])
-        if not user.is_active:
-            Token.objects.filter(user=user).delete()
-        services.audit(request.user, "staff_account_state_changed", user)
+        from .staff_services import set_staff_state
+        user = set_staff_state(actor=request.user,pk=pk,active=request.data['is_active'])
         return Response(UserSerializer(user).data)
 
 
@@ -223,10 +225,11 @@ class AppointmentsView(APIView):
         day = request.query_params.get("date")
         if day:
             try:
-                date.fromisoformat(day)
+                parsed_day = date.fromisoformat(day)
             except ValueError:
                 raise ValidationError({"date": "Use YYYY-MM-DD."})
-            appointments = appointments.filter(starts_at__date=day)
+            begin, end = services.day_bounds(parsed_day)
+            appointments = appointments.filter(starts_at__gte=begin, starts_at__lt=end)
         return Response(AppointmentSerializer(appointments[:200], many=True).data)
 
     def post(self, request):
@@ -241,7 +244,7 @@ class AppointmentsView(APIView):
         else:
             customer = request.user
             source = Appointment.Source.ONLINE
-        appointment = services.create_appointment(customer=customer, service=service, start=start, actor=request.user, source=source, note=data["note"])
+        appointment = services.create_appointment(customer=customer, service=service, start=start, actor=request.user, source=source, note=data["note"], preferred_product_ids=data.get("preferred_products"))
         return Response(AppointmentSerializer(appointment).data, status=status.HTTP_201_CREATED)
 
 
@@ -395,7 +398,7 @@ class OrdersView(APIView):
         data = validated(OrderInput, request.data)
         customer = get_object_or_404(User, pk=data["customer"], role=User.Role.CUSTOMER)
         items = [{"product_id": row["product"], "quantity": row["quantity"]} for row in data["items"]]
-        order = services.create_order(customer=customer, item_data=items, actor=request.user)
+        order = services.create_order(customer=customer, item_data=items, actor=request.user, prescription_id=data.get("prescription_id"), submission_key=data.get("submission_key"))
         return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
 
 
@@ -429,7 +432,8 @@ class DashboardView(APIView):
 
     def get(self, request):
         today = timezone.localdate()
-        appointments = Appointment.objects.filter(starts_at__date=today)
+        begin, end = services.day_bounds(today)
+        appointments = Appointment.objects.filter(starts_at__gte=begin, starts_at__lt=end)
         result = {
             "date": today, "appointments_today": appointments.exclude(status=Appointment.Status.CANCELLED).count(),
             "pending_bookings": Appointment.objects.filter(status=Appointment.Status.PENDING).count(),
@@ -445,7 +449,8 @@ class ReportsView(APIView):
 
     def get(self, request):
         today = timezone.localdate()
-        received = Payment.objects.filter(created_at__date=today).aggregate(value=Sum("amount"))["value"] or Decimal("0.00")
+        begin, end = services.day_bounds(today)
+        received = Payment.objects.filter(created_at__gte=begin, created_at__lt=end).aggregate(value=Sum("amount"))["value"] or Decimal("0.00")
         total_sales = Payment.objects.aggregate(value=Sum("amount"))["value"] or Decimal("0.00")
         total_ordered = Order.objects.aggregate(value=Sum("total"))["value"] or Decimal("0.00")
         bestsellers = OrderItem.objects.values("product__sku", "product__name").annotate(units=Sum("quantity")).order_by("-units")[:10]

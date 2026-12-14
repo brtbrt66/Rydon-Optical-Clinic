@@ -2,7 +2,7 @@ from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from .validation import TextField, PhoneField, WholeNumberField, MoneyField, checked_password
 
-from .models import Appointment, AppointmentChange, CustomerRecord, Order, OrderItem, Payment, Prescription, Product, StockMovement, User, ProductCategory
+from .models import Appointment, AppointmentChange, CustomerRecord, Order, OrderItem, Payment, Prescription, Product, StockMovement, User, ProductCategory, ProductFamily
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -56,7 +56,7 @@ class CustomerRecordSerializer(serializers.ModelSerializer):
 class AppointmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Appointment
-        fields = ["id", "customer", "service", "resource", "starts_at", "ends_at", "status", "source", "note", "created_at"]
+        fields = ["id", "customer", "service", "resource", "starts_at", "ends_at", "status", "source", "note", "preferred_products", "created_at"]
         read_only_fields = fields
 
 
@@ -80,12 +80,13 @@ class PrescriptionSerializer(serializers.ModelSerializer):
 
 class ProductPublicSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source="catalog_category.name", read_only=True)
+    family_name = serializers.CharField(source="family.name", read_only=True)
     available_to_order = serializers.BooleanField(read_only=True)
     availability = serializers.SerializerMethodField()
 
     class Meta:
         model = Product
-        fields = ["id", "sku", "name", "description", "category", "price", "catalog_category", "category_name", "image", "availability", "available_to_order"]
+        fields = ["id", "sku", "name", "description", "category", "price", "catalog_category", "category_name", "family", "family_name", "color", "size", "lens_width", "bridge_width", "temple_length", "image", "availability", "available_to_order"]
 
     def get_availability(self, obj):
         if obj.available_to_order:
@@ -121,7 +122,7 @@ class ProductWriteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
-        fields = ["id", "sku", "name", "description", "category", "price", "reorder_minimum", "target_stock", "image", "active", "published", "catalog_category"]
+        fields = ["id", "sku", "name", "description", "category", "price", "reorder_minimum", "target_stock", "image", "active", "published", "catalog_category", "family", "color", "size", "lens_width", "bridge_width", "temple_length", "featured"]
         read_only_fields = ["id"]
 
     def validate(self, attrs):
@@ -164,7 +165,7 @@ class OrderSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Order
-        fields = ["id", "customer", "status", "total", "paid", "balance", "items", "payments", "created_at"]
+        fields = ["id", "customer", "prescription", "status", "total", "paid", "balance", "items", "payments", "created_at"]
 
 
 class StockMovementSerializer(serializers.ModelSerializer):
@@ -211,6 +212,7 @@ class PasswordChangeInput(PasswordInput):
 
 
 class AppointmentInput(serializers.Serializer):
+    preferred_products = serializers.ListField(child=WholeNumberField(min_value=1), max_length=10, required=False)
     service = serializers.ChoiceField(choices=Appointment.Service.choices)
     starts_at = serializers.DateTimeField()
     customer = WholeNumberField(min_value=1, required=False)
@@ -239,11 +241,14 @@ class ItemInput(serializers.Serializer):
 
 
 class OrderInput(serializers.Serializer):
+    prescription_id = WholeNumberField(min_value=1, required=False)
+    submission_key = serializers.UUIDField(required=False)
     customer = WholeNumberField(min_value=1)
     items = ItemInput(many=True, allow_empty=False, max_length=100)
 
 
 class PaymentInput(serializers.Serializer):
+    submission_key = serializers.UUIDField(required=False)
     method = serializers.ChoiceField(choices=Payment.Method.choices)
     amount = MoneyField()
     cash_tendered = MoneyField(required=False)
