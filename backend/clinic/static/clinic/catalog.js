@@ -17,3 +17,6 @@
     finally { refresh.disabled = false; }
   });
 })();
+
+const workspaceMenu=document.querySelector("[data-workspace-menu]");
+if(workspaceMenu && window.matchMedia("(max-width:760px)").matches) workspaceMenu.open=false;

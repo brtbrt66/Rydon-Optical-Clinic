@@ -49,12 +49,22 @@ jobs:
           python manage.py check
       - name: MySQL workflows and concurrent transactions
         run: python manage.py test --noinput
+      - name: Synthetic database backup and isolated restore
+        env:
+          MYSQL_CONTAINER_ID: ${{ job.services.mysql.id }}
+        run: |
+          RYDON_CI_RECOVERY=seed python manage.py shell < ../.ci/recovery_fixture.py
+          docker exec "$MYSQL_CONTAINER_ID" mysqldump -uroot -pephemeral-ci-only --single-transaction --quick --routines --triggers --no-tablespaces --set-gtid-purged=OFF rydon > "$RUNNER_TEMP/rydon-restore.sql"
+          docker exec "$MYSQL_CONTAINER_ID" mysql -uroot -pephemeral-ci-only -e 'CREATE DATABASE rydon_restore_check CHARACTER SET utf8mb4;'
+          docker exec -i "$MYSQL_CONTAINER_ID" mysql -uroot -pephemeral-ci-only rydon_restore_check < "$RUNNER_TEMP/rydon-restore.sql"
+          DB_NAME=rydon_restore_check RYDON_CI_RECOVERY=verify python manage.py shell < ../.ci/recovery_fixture.py
+          rm "$RUNNER_TEMP/rydon-restore.sql"
       - name: Browser input rules and JavaScript syntax
         run: |
           node --test clinic/static/clinic/validation.test.cjs
           for script in clinic/static/clinic/*.js; do node --check "$script"; done
       - name: Dependency advisories
-        run: pip-audit -r requirements.txt --disable-pip --no-deps
+        run: pip-audit -r requirements.txt
       - name: Production configuration checks
         env:
           DJANGO_DEBUG: '0'

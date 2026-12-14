@@ -33,7 +33,7 @@ class ItemSet(BaseFormSet):
         ids=[row.cleaned_data['product'].pk for row in self.forms if row.cleaned_data and not row.cleaned_data.get('DELETE')]
         if len(ids)!=len(set(ids)):raise forms.ValidationError('List each product once and set its total quantity.')
 
-ItemFormSet=formset_factory(SaleItemForm,formset=ItemSet,extra=1,min_num=1,max_num=30,validate_min=True,validate_max=True,absolute_max=40,can_delete=True)
+ItemFormSet=formset_factory(SaleItemForm,formset=ItemSet,extra=0,min_num=1,max_num=30,validate_min=True,validate_max=True,absolute_max=40,can_delete=True)
 
 class PaymentForm(forms.Form):
     method=forms.ChoiceField(choices=[('cash','Cash'),('gcash','GCash')])
