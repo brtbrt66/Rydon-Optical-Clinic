@@ -60,3 +60,5 @@ jobs:
           pip install playwright
           python -m playwright install --with-deps chromium firefox webkit
           python manage.py test quality_browser --noinput
+      - name: Complete three-role clinic journeys using synthetic records
+        run: python manage.py test quality_journey --noinput
