@@ -1,0 +1,26 @@
+{% extends 'clinic/catalog/base.html' %}
+{% block title %}Clinic setup · Rydon{% endblock %}
+{% block catalog_content %}
+<p class="eyebrow">OWNER / OPTOMETRIST</p><h1>Clinic setup</h1>
+<p>Signed in as {{ request.user.email }} · Batangas City · Open daily, 8 AM to 6 PM</p>
+<section class="appointment-card"><h2>Appointment duration</h2>
+<p>{% if approved %}Approved {{ approved.minutes }} minutes on {{ approved.created_at|date:'M j, Y' }}.{% else %}Pending owner approval. The current default is provisional.{% endif %} Existing bookings keep their times. Start times remain on the hour or half-hour.</p>
+<form method="post" class="appointment-form">{% csrf_token %}<input type="hidden" name="action" value="duration">{{ duration.as_p }}
+<button class="primary-button" data-commit>Approve duration</button></form></section>
+<section class="appointment-card"><h2>Prescription rules</h2>
+<p>{% if rx %}{{ rx.name }} · Version {{ rx.pk }} · {{ rx.fields|length }} fields · Approved {{ rx.approved_at|date:'M j, Y' }}{% else %}Pending optometrist review. Check all 17 starting fields, required entries, precision and limits against the clinic form.{% endif %}</p>
+<a class="outline-button" href="{% url 'prescription-setup' %}">Review prescription form</a></section>
+<section class="appointment-card"><h2>Opening inventory</h2>
+<p>{{ stock_count }} active shelf products · {{ missing }} without a target. Count each variant separately. Enter its price, opening count, minimum and target once. Use stock history for later corrections.</p>
+<p>Prescription lenses are made to order. Set opening stock and thresholds to zero.</p>
+<div class="catalog-actions"><a href="{% url 'catalog-product-add' %}" class="primary-button">Add product</a>
+<a class="outline-button" href="{% url 'opening-import' %}">Import opening stock</a>
+<a class="outline-button" href="{% url 'inventory-review' %}">Review inventory</a></div></section>
+<section class="appointment-card"><h2>Clinic acceptance tests</h2>
+<p>Latest result per task. Compare the recorded build with the version under review. Automated checks do not count as clinic sign-off.</p>
+<div class="table-scroll"><table><thead><tr><th>Expected outcome</th><th>Latest result</th><th>Build</th></tr></thead><tbody>
+{% for label,entry in tasks %}<tr><td>{{ label }}</td><td>{{ entry.result|default:'Pending'|capfirst }}</td><td>{{ entry.version|default:'—' }}</td></tr>{% endfor %}</tbody></table></div>
+<details><summary>Record a test or retest</summary><form method="post" class="appointment-form">{% csrf_token %}<input type="hidden" name="action" value="test">{{ check.as_p }}<button class="primary-button" data-commit>Save test result</button></form></details>
+{% if check.errors %}<p role="alert">Open the test form and correct the highlighted fields.</p>{% endif %}
+<details><summary>Recent test history</summary>{% for row in history %}<p>{{ row.created_at }} · {{ row.task }} · {{ row.version }} · {{ row.result }} · {{ row.observation }}</p>{% empty %}<p>No tests recorded.</p>{% endfor %}</details></section>
+{% endblock %}

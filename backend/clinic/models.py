@@ -175,6 +175,7 @@ class Product(models.Model):
     catalog_category = models.ForeignKey(ProductCategory, on_delete=models.PROTECT, null=True, blank=True, related_name="products")
     published = models.BooleanField(default=True)
     price = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
+    reserved_quantity = models.PositiveIntegerField(default=0, editable=False)
     stock_quantity = models.PositiveIntegerField(default=0)
     reorder_minimum = models.PositiveIntegerField(default=0)
     target_stock = models.PositiveIntegerField(default=0)
@@ -184,7 +185,12 @@ class Product(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(models.functions.Lower('sku'), name='unique_product_sku_ci')]
+        constraints = [models.UniqueConstraint(models.functions.Lower('sku'), name='unique_product_sku_ci'),
+                       models.CheckConstraint(condition=Q(reserved_quantity__lte=models.F("stock_quantity")), name="reservations_within_stock")]
+
+    @property
+    def available_quantity(self):
+        return self.stock_quantity - self.reserved_quantity
 
     @property
     def available_to_order(self):
@@ -307,3 +313,61 @@ class AuthWindow(models.Model):
     key = models.CharField(max_length=64, unique=True)
     attempts = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class StockHold(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name='holds')
+    customer = models.ForeignKey(User, on_delete=models.PROTECT, related_name='stock_holds')
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    submission_key = models.UUIDField(unique=True)
+    quantity = models.PositiveIntegerField()
+    remaining = models.PositiveIntegerField()
+    released_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+', null=True)
+    released_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0, remaining__lte=models.F('quantity')), name='valid_hold_balance'),
+        ]
+
+
+class HoldUse(models.Model):
+    hold = models.ForeignKey(StockHold, on_delete=models.PROTECT, related_name='uses')
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name='hold_uses')
+    quantity = models.PositiveIntegerField()
+
+
+class InventoryReview(models.Model):
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    source = models.CharField(max_length=20)
+    model_name = models.CharField(max_length=80, blank=True)
+    rows = models.JSONField()
+
+
+class InventoryDecision(models.Model):
+    review = models.ForeignKey(InventoryReview, on_delete=models.PROTECT, related_name='decisions')
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    actor = models.ForeignKey(User, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    action = models.CharField(max_length=10)
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['review','product'], name='one_review_decision')]
+
+
+class DurationApproval(models.Model):
+    minutes = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    approved_by = models.ForeignKey(User, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class AcceptanceCheck(models.Model):
+    task = models.CharField(max_length=40)
+    actor = models.ForeignKey(User, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    result = models.CharField(max_length=10)
+    version = models.CharField(max_length=64)
+    observation = models.CharField(max_length=500)

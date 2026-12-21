@@ -75,7 +75,7 @@ def customer_dashboard(request):
 def clinic_dashboard(request):
     begin, end = day_bounds(timezone.localdate())
     appointments = Appointment.objects.filter(starts_at__gte=begin, starts_at__lt=end).exclude(status='cancelled').select_related('customer').order_by('starts_at')
-    return render(request, 'clinic/clinic_dashboard.html', {'appointments': appointments, 'appointment_count': appointments.count(), 'pending_count': Appointment.objects.filter(status='pending').count(), 'ready_count': Order.objects.filter(status='ready').count(), 'low_stock_count': Product.objects.filter(active=True, stock_quantity__lte=F('reorder_minimum')).exclude(category='prescription_lens').count(), 'is_owner': request.user.role == User.Role.OWNER})
+    return render(request, 'clinic/clinic_dashboard.html', {'appointments': appointments, 'appointment_count': appointments.count(), 'pending_count': Appointment.objects.filter(status='pending').count(), 'ready_count': Order.objects.filter(status='ready').count(), 'low_stock_count': Product.objects.filter(active=True, stock_quantity__lte=F('reorder_minimum') + F('reserved_quantity')).exclude(category='prescription_lens').count(), 'is_owner': request.user.role == User.Role.OWNER})
 
 
 class ResetPasswordView(PasswordResetConfirmView):

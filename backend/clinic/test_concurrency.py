@@ -65,3 +65,20 @@ class MySQLConcurrencyTests(TransactionTestCase):
             services.create_appointment(customer=customer, service='eye_exam', start=start, actor=customer)
         self.assertCountEqual(self.race([lambda:book(self.one),lambda:book(self.two)]), ['saved','rejected'])
         self.assertEqual(Appointment.objects.count(), 1)
+
+    def test_reservation_racing_sale_protects_last_unit(self):
+        from .holds import reserve
+        def hold():
+            reserve(actor=self.staff,product_id=self.product.pk,customer=self.one,quantity=1,submission_key=uuid.uuid4())
+        self.assertCountEqual(self.race([hold,lambda:self.order(self.two)]), ['saved','rejected'])
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.available_quantity,0)
+        self.assertEqual(self.product.reserved_quantity + Order.objects.count(),1)
+
+    def test_parallel_holds_cannot_oversubscribe(self):
+        from .holds import reserve
+        def hold(customer):
+            reserve(actor=self.staff,product_id=self.product.pk,customer=customer,quantity=1,submission_key=uuid.uuid4())
+        self.assertCountEqual(self.race([lambda:hold(self.one),lambda:hold(self.two)]), ['saved','rejected'])
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.reserved_quantity,1)

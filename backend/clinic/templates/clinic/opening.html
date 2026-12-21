@@ -1,0 +1,19 @@
+{% extends 'clinic/catalog/base.html' %}
+{% block title %}Opening inventory · Rydon{% endblock %}
+{% block catalog_content %}
+<a href="{% url 'clinic-setup' %}">← Clinic setup</a>
+<h1>Import opening stock</h1>
+<section class="appointment-card">
+<p>Use one row per new SKU. Accepted categories are <code>frame</code>, <code>contact_lens</code>, <code>accessory</code> and <code>prescription_lens</code>. Keep the default categories active. Use zero quantities and thresholds for prescription lenses.</p>
+<p>Enter prices in pesos without currency signs. Keep leading zeros in SKUs by formatting them as text. Save as UTF-8 CSV, up to 100 products and 128 KB per file.</p>
+<a href="?template=1">Download blank CSV template</a>
+<form method="post" enctype="multipart/form-data" class="appointment-form">{% csrf_token %}{{ form.as_p }}<button class="outline-button">Preview products</button></form>
+</section>
+{% if rows %}<section class="appointment-card"><h2>Review {{ rows|length }} new products</h2>
+<p>No changes yet. Check every count and price. Existing products cannot be overwritten. After import, add photos and publish each draft when ready.</p>
+<div class="table-scroll"><table><thead><tr><th>SKU</th><th>Name</th><th>Category</th><th>Price</th><th>Opening</th><th>Minimum</th><th>Target</th></tr></thead>
+<tbody>{% for row in rows %}<tr><td>{{ row.sku }}</td><td>{{ row.name }}</td><td>{{ row.category }}</td><td>₱{{ row.price }}</td><td>{{ row.initial_stock }}</td><td>{{ row.reorder_minimum }}</td><td>{{ row.target_stock }}</td></tr>{% endfor %}</tbody></table></div>
+<form method="post">{% csrf_token %}<input type="hidden" name="preview" value="{{ token }}">
+<label><input type="checkbox" required name="confirm" value="yes"> I verified the opening stock and prices.</label>
+<button class="primary-button" data-commit>Import as drafts</button></form></section>{% endif %}
+{% endblock %}

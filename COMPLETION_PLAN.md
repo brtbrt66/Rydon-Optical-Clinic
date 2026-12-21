@@ -94,7 +94,7 @@ This baseline reflects source commit `4deeea63a3447383b8de8e4715ca1ce96984372a`.
 - The owner will enter actual products and prices. Preview products are illustrative only.
 - Service charges, rescheduling/cancellation charges and additional dashboard features were deferred.
 - Email notifications beyond password recovery remain deferred; in-app status must still work.
-- Gemini or trained ML is a separate decision. The implemented advice is rule-based. Any later ML work needs adequate authorized data, a defined target, and measured validation; missing historical records must not be invented.
+- Gemini ranking is optional and owner-initiated. Verify the live model with authorized product totals before clinic use. Never invent missing sales history.
 - The raw clinic sales workbook and personally identifiable clinical records must stay out of the public repository.
 
 ## Recommended working order
@@ -163,3 +163,7 @@ Commit `f6a75d4`: all 102 MySQL 8.4 tests passed, including the four transaction
 ### Production-container verification
 
 Commit `54f94b3` passed Docker build, real Gunicorn startup and restart with MySQL, unprivileged web processes, HTTP-to-HTTPS redirects, the private report login gate, static assets and persisted catalog image checks. All 102 MySQL tests and the synthetic SQL restore also passed in that run. This is isolated integration evidence, not a live deployment. Paid Rydon hosting remains unprovisioned pending the user's decision. SMTP, owner initialization and clinic acceptance remain required.
+
+## Inventory and acceptance milestone
+
+Apply migration 0013. Explicit customer stock reservations, local and Gemini-assisted review, duration approval, opening CSV preview and the clinic acceptance log are implemented. Follow [RELEASE.md](RELEASE.md) for the remaining live checks. Synthetic automated tests cannot establish clinic acceptance.

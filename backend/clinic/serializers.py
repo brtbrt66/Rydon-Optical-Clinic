@@ -91,7 +91,7 @@ class ProductPublicSerializer(serializers.ModelSerializer):
     def get_availability(self, obj):
         if obj.available_to_order:
             return "available_to_order_after_exam"
-        return "in_stock" if obj.stock_quantity > 0 else "out_of_stock"
+        return "in_stock" if obj.available_quantity > 0 else "out_of_stock"
 
 
 class ProductWriteSerializer(serializers.ModelSerializer):

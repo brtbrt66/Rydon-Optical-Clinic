@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError, PermissionDenied
 
 from .models import (
-    Appointment, AppointmentChange, AuditEvent, Order, OrderItem, Payment,
+    Appointment, AppointmentChange, AuditEvent, DurationApproval, Order, OrderItem, Payment,
     Prescription, Product, ScheduleLock, StockMovement, User,
 )
 
@@ -26,8 +26,12 @@ def service_resource(service):
     return "staff" if service == Appointment.Service.FRAME_FITTING else "optometrist"
 
 
-def slot_end(start):
-    return start + timedelta(minutes=settings.RYDON_SLOT_MINUTES)
+def slot_minutes():
+    return DurationApproval.objects.order_by('-pk').values_list('minutes', flat=True).first() or settings.RYDON_SLOT_MINUTES
+
+
+def slot_end(start, minutes=None):
+    return start + timedelta(minutes=minutes or slot_minutes())
 
 
 def day_bounds(day):
@@ -36,11 +40,11 @@ def day_bounds(day):
             timezone.make_aware(datetime.combine(day + timedelta(days=1), time.min)))
 
 
-def validate_slot(start):
+def validate_slot(start, minutes=None):
     if timezone.is_naive(start):
         raise ValidationError({"starts_at": "A timezone-aware date and time is required."})
     local = timezone.localtime(start)
-    end_local = timezone.localtime(slot_end(start))
+    end_local = timezone.localtime(slot_end(start, minutes))
     if start <= timezone.now():
         raise ValidationError({"starts_at": "Choose a future date and time."})
     if local.minute % 30 or local.second or local.microsecond:
@@ -55,9 +59,9 @@ def lock_schedule(resource, start):
     ScheduleLock.objects.select_for_update().get(pk=lock.pk)
 
 
-def ensure_free(resource, start, exclude_id=None, customer=None):
+def ensure_free(resource, start, exclude_id=None, customer=None, minutes=None):
     query = Appointment.objects.filter(
-        starts_at__lt=slot_end(start), ends_at__gt=start,
+        starts_at__lt=slot_end(start, minutes), ends_at__gt=start,
         status__in=[Appointment.Status.PENDING, Appointment.Status.CONFIRMED, Appointment.Status.CHECKED_IN],
     )
     query = query.filter(Q(resource=resource) | Q(customer=customer)) if customer else query.filter(resource=resource)
@@ -74,13 +78,14 @@ def create_appointment(*, customer, service, start, actor, source="online", note
         raise ValidationError({"customer": "Select an active customer account."})
     if actor.role == User.Role.CUSTOMER and (actor.pk != customer.pk or source != "online"):
         raise PermissionDenied()
-    validate_slot(start)
+    minutes = slot_minutes()
+    validate_slot(start, minutes)
     resource = service_resource(service)
     lock_schedule(resource, start)
-    ensure_free(resource, start, customer=customer)
+    ensure_free(resource, start, customer=customer, minutes=minutes)
     appointment = Appointment.objects.create(
         customer=customer, service=service, resource=resource, starts_at=start,
-        ends_at=slot_end(start), created_by=actor, source=source, note=note,
+        ends_at=slot_end(start, minutes), created_by=actor, source=source, note=note,
     )
     if preferred_product_ids:
         from .catalog_services import visible_products
@@ -127,11 +132,12 @@ def request_appointment_change(appointment, *, kind, actor, proposed_start=None,
     if kind == AppointmentChange.Kind.RESCHEDULE:
         if not proposed_start:
             raise ValidationError({"proposed_start": "Choose a new date and time."})
-        validate_slot(proposed_start)
+        minutes = slot_minutes()
+        validate_slot(proposed_start, minutes)
         if proposed_start == appointment.starts_at:
             raise ValidationError({"proposed_start": "Choose a different time."})
         # The original reservation remains occupied while staff reviews this request.
-        ensure_free(appointment.resource, proposed_start, appointment.pk, customer=appointment.customer)
+        ensure_free(appointment.resource, proposed_start, appointment.pk, customer=appointment.customer, minutes=minutes)
     elif kind == AppointmentChange.Kind.CANCEL:
         if proposed_start is not None:
             raise ValidationError({"proposed_start": "Not used for cancellation."})
@@ -154,11 +160,12 @@ def review_appointment_change(change_id, *, approve, actor):
     if approve:
         if change.kind == AppointmentChange.Kind.RESCHEDULE:
             User.objects.select_for_update().get(pk=appointment.customer_id)
-            validate_slot(change.proposed_start)
+            minutes = slot_minutes()
+            validate_slot(change.proposed_start, minutes)
             lock_schedule(appointment.resource, change.proposed_start)
-            ensure_free(appointment.resource, change.proposed_start, appointment.pk, customer=appointment.customer)
+            ensure_free(appointment.resource, change.proposed_start, appointment.pk, customer=appointment.customer, minutes=minutes)
             appointment.starts_at = change.proposed_start
-            appointment.ends_at = slot_end(change.proposed_start)
+            appointment.ends_at = slot_end(change.proposed_start, minutes)
             appointment.save(update_fields=["starts_at", "ends_at", "updated_at"])
         else:
             appointment.status = Appointment.Status.CANCELLED
@@ -192,8 +199,8 @@ def change_stock(*, product_id, delta, reason, actor, order=None):
     new_balance = product.stock_quantity + delta
     if new_balance > 2147483647:
         raise ValidationError({"delta": "Stock quantity exceeds the supported limit."})
-    if new_balance < 0:
-        raise ValidationError({"delta": "Insufficient stock."})
+    if new_balance < product.reserved_quantity:
+        raise ValidationError({"delta": "Insufficient stock. Reserved units are protected."})
     product.stock_quantity = new_balance
     product.save(update_fields=["stock_quantity", "updated_at"])
     movement = StockMovement.objects.create(product=product, delta=delta, balance_after=new_balance, reason=reason, order=order, created_by=actor)
@@ -238,8 +245,10 @@ def create_order(*, customer, item_data, actor, prescription_id=None, submission
         if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 1:
             raise ValidationError({"items": "Quantities must be positive whole numbers."})
         product = products[row["product_id"]]
-        if not product.available_to_order and product.stock_quantity < quantity:
-            raise ValidationError({"items": f"Insufficient stock for {product.sku}."})
+        if not product.available_to_order and product.available_quantity < quantity:
+            own = sum(product.holds.filter(customer=customer, remaining__gt=0).values_list('remaining', flat=True))
+            if quantity > product.available_quantity + own:
+                raise ValidationError({"items": f"Insufficient stock for {product.sku}. Other customers’ holds are protected."})
         total += product.price * quantity
     if total > Decimal("9999999999.99"):
         raise ValidationError({"items": "Order total exceeds the supported amount."})
@@ -254,6 +263,8 @@ def create_order(*, customer, item_data, actor, prescription_id=None, submission
         product = products[row["product_id"]]
         OrderItem.objects.create(order=order, product=product, quantity=row["quantity"], unit_price=product.price)
         if not product.available_to_order:
+            from .holds import apply_to_sale
+            apply_to_sale(product, row['quantity'], order, actor)
             change_stock(product_id=product.pk, delta=-row["quantity"], reason=StockMovement.Reason.SALE, actor=actor, order=order)
     audit(actor, "order_created", order)
     return order
@@ -330,8 +341,9 @@ def available_slots(day, service, *, customer=None, exclude_id=None):
     occupied = list(occupied.values_list('starts_at','ends_at'))
     choices = []
     current = opening
-    while slot_end(current) <= closing:
-        if current > timezone.now() and not any(a < slot_end(current) and b > current for a,b in occupied):
+    minutes = slot_minutes()
+    while slot_end(current, minutes) <= closing:
+        if current > timezone.now() and not any(a < slot_end(current, minutes) and b > current for a,b in occupied):
             choices.append(current)
         current += timedelta(minutes=30)
     return choices

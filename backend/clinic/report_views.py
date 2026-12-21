@@ -41,8 +41,8 @@ def report_data(start,end):
     recent_start=timezone.now()-timedelta(days=30)
     recent_units=dict(OrderItem.objects.filter(order__created_at__gte=recent_start).values_list('product_id').annotate(units=Sum('quantity')))
     low=[]
-    for product in Product.objects.filter(active=True).exclude(category='prescription_lens').filter(stock_quantity__lte=F('reorder_minimum')).order_by('sku'):
-        low.append({'product':product,'units':recent_units.get(product.pk,0),'suggested':max(0,product.target_stock-product.stock_quantity)})
+    for product in Product.objects.filter(active=True).exclude(category='prescription_lens').filter(stock_quantity__lte=F('reorder_minimum') + F('reserved_quantity')).order_by('sku'):
+        low.append({'product':product,'units':recent_units.get(product.pk,0),'suggested':max(0,product.target_stock-product.available_quantity)})
     earliest=Order.objects.order_by('created_at').values_list('created_at',flat=True).first()
     latest=Order.objects.order_by('-created_at').values_list('created_at',flat=True).first()
     return {'order_count':orders.count(),'ordered':total_ordered,'received':received,'balance':total_ordered-paid_on_orders,'daily':values,'top':top,'appointments':appointments,'low_stock':low,'payment_methods':payments.values('method').annotate(amount=Sum('amount')).order_by('method'),'coverage_start':earliest,'coverage_end':latest,'rx_count':Prescription.objects.filter(finalized_at__gte=begin,finalized_at__lt=finish).count()}

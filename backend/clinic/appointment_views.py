@@ -1,6 +1,5 @@
 import secrets
 from datetime import date
-from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
@@ -116,7 +115,7 @@ def book(request, walk_in=False):
         else:
             messages.success(request,'Appointment saved. It is pending clinic confirmation.')
             return redirect('appointment-detail',pk=appointment.pk)
-    return render(request,'clinic/appointments/book.html',{'form':form,'walk_in':walk_in,'duration':settings.RYDON_SLOT_MINUTES,'title':'Record a walk-in' if walk_in else 'Book an appointment'})
+    return render(request,'clinic/appointments/book.html',{'form':form,'walk_in':walk_in,'duration':services.slot_minutes(),'title':'Record a walk-in' if walk_in else 'Book an appointment'})
 
 
 @role_page(*ALL)
@@ -143,7 +142,7 @@ def change_request(request,pk,kind):
         else:
             messages.success(request,'Your request was sent to the clinic. Your original appointment stays reserved until the team approves the change.')
             return redirect('appointment-detail',pk=pk)
-    return render(request,'clinic/appointments/book.html',{'form':form,'appointment':appointment,'kind':kind,'duration':settings.RYDON_SLOT_MINUTES,'title':'Request reschedule' if kind=='reschedule' else 'Request cancellation'})
+    return render(request,'clinic/appointments/book.html',{'form':form,'appointment':appointment,'kind':kind,'duration':services.slot_minutes(),'title':'Request reschedule' if kind=='reschedule' else 'Request cancellation'})
 
 
 @role_page(*TEAM)

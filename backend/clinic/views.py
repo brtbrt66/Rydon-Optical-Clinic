@@ -257,20 +257,7 @@ class AvailabilityView(APIView):
         except ValueError:
             raise ValidationError({"date": "Use YYYY-MM-DD."})
         service = request.query_params.get("service", "")
-        resource = services.service_resource(service)
-        step = timedelta(minutes=30)
-        current = timezone.make_aware(datetime.combine(day, time(8, 0)))
-        closing = timezone.make_aware(datetime.combine(day, time(18, 0)))
-        slots = []
-        while services.slot_end(current) <= closing:
-            if current > timezone.now():
-                try:
-                    services.ensure_free(resource, current)
-                except ValidationError:
-                    pass
-                else:
-                    slots.append(current.isoformat())
-            current += step
+        slots = [start.isoformat() for start in services.available_slots(day, service)]
         return Response({"date": day.isoformat(), "service": service, "available_starts": slots})
 
 
@@ -438,7 +425,7 @@ class DashboardView(APIView):
             "date": today, "appointments_today": appointments.exclude(status=Appointment.Status.CANCELLED).count(),
             "pending_bookings": Appointment.objects.filter(status=Appointment.Status.PENDING).count(),
             "orders_ready": Order.objects.filter(status=Order.Status.READY).count(),
-            "low_stock": Product.objects.filter(active=True).exclude(category=Product.Category.PRESCRIPTION_LENS).filter(stock_quantity__lte=F("reorder_minimum")).count(),
+            "low_stock": Product.objects.filter(active=True).exclude(category=Product.Category.PRESCRIPTION_LENS).filter(stock_quantity__lte=F("reorder_minimum") + F("reserved_quantity")).count(),
             "schedule": AppointmentSerializer(appointments.order_by("starts_at")[:20], many=True).data,
         }
         return Response(result)
@@ -474,12 +461,12 @@ class InventoryAdviceView(APIView):
         advice = []
         for product in products:
             units = OrderItem.objects.filter(product=product, order__created_at__gte=recent).aggregate(qty=Sum("quantity"))["qty"] or 0
-            low = product.stock_quantity <= product.reorder_minimum
+            low = product.available_quantity <= product.reorder_minimum
             advice.append({
-                "product_id": product.pk, "sku": product.sku, "stock": product.stock_quantity,
+                "product_id": product.pk, "sku": product.sku, "stock": product.stock_quantity, "reserved": product.reserved_quantity, "available": product.available_quantity,
                 "reorder_minimum": product.reorder_minimum,
                 "units_sold_last_30_days": units,
-                "suggested_restock": max(0, product.target_stock - product.stock_quantity) if low else 0,
+                "suggested_restock": max(0, product.target_stock - product.available_quantity) if low else 0,
                 "reason": "at_or_below_reorder_minimum" if low else "stock_above_minimum",
             })
         return Response({

@@ -1,0 +1,32 @@
+{% extends 'clinic/catalog/base.html' %}
+{% block title %}Stock reservations · Rydon{% endblock %}
+{% block catalog_content %}
+<a href="{% url 'catalog-products' %}">← Products</a>
+<div class="appointment-heading"><div>
+<p class="eyebrow">INVENTORY / RESERVATIONS</p>
+<h1>{% if product %}{{ product.name }} · {{ product.sku }}{% else %}Stock reservations{% endif %}</h1>
+<p>Checkout uses the customer’s oldest holds first. Release unused holds manually. Appointment changes do not release stock.</p>
+</div></div>
+{% if product and not product.available_to_order %}
+<div class="catalog-stats"><article>On hand<strong>{{ product.stock_quantity }}</strong></article><article>Reserved<strong>{{ product.reserved_quantity }}</strong></article><article>Available<strong>{{ product.available_quantity }}</strong></article></div>
+{% if product.active and product.available_quantity %}
+<section class="appointment-card"><h2>Reserve for a customer</h2>
+<form method="post" class="appointment-form">{% csrf_token %}{{ form.as_p }}
+<button class="primary-button" data-commit>Reserve units</button></form></section>
+{% else %}<p class="notice">No units available for new reservations.</p>{% endif %}
+{% endif %}
+<section class="appointment-card"><div class="appointment-heading">
+<h2>{% if history %}All reservations{% else %}Active holds{% endif %}</h2>
+<a href="?history={% if history %}0{% else %}1{% endif %}">{% if history %}Active only{% else %}View history{% endif %}</a></div>
+<div class="table-scroll"><table><thead><tr><th>Product</th><th>Customer</th><th>Reserved by</th><th>Remaining</th><th>Activity</th></tr></thead>
+<tbody>{% for hold in page %}<tr>
+<td><a href="{% url 'product-holds' hold.product_id %}">{{ hold.product.sku }}</a></td>
+<td>{{ hold.customer.get_full_name|default:hold.customer.email }} · #{{ hold.customer_id }}</td>
+<td>{{ hold.created_by.email }}<br>{{ hold.created_at|date:'M j, Y · g:i A' }}</td>
+<td>{{ hold.remaining }} of {{ hold.quantity }}</td><td>
+{% for use in hold.uses.all %}<a href="{% url 'pos-order' use.order_id %}">Order #{{ use.order_id }} · {{ use.quantity }} sold</a><br>{% endfor %}
+{% if hold.released_at %}Released by {{ hold.released_by.email }} · {{ hold.released_at|date:'M j, Y' }}{% elif hold.remaining %}
+<form method="post" action="{% url 'release-hold' hold.product_id hold.pk %}" data-confirm="Release the remaining units?">{% csrf_token %}<button class="outline-button" data-commit>Release {{ hold.remaining }}</button></form>{% endif %}
+</td></tr>{% empty %}<tr><td colspan="5">No matching reservations. Open a product to reserve stock.</td></tr>{% endfor %}
+</tbody></table></div>{% include 'clinic/catalog/pagination.html' %}</section>
+{% endblock %}

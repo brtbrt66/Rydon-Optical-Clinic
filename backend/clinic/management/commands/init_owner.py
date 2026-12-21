@@ -1,6 +1,10 @@
 import getpass
 
 from django.contrib.auth.password_validation import validate_password
+from django.core.validators import validate_email
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from clinic.services import audit
 from django.core.management.base import BaseCommand, CommandError
 from clinic.models import User
 
@@ -17,13 +21,26 @@ class Command(BaseCommand):
         if User.objects.filter(role=User.Role.OWNER).exists():
             raise CommandError("An owner account already exists.")
         email = options["email"].strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
+        try:
+            validate_email(email)
+        except ValidationError as exc:
+            raise CommandError("Enter a valid owner email.") from exc
+        if len(email) > 150 or User.objects.filter(email__iexact=email).exists():
             raise CommandError("This email already has an account.")
         password = getpass.getpass("Owner password: ")
         repeat = getpass.getpass("Confirm password: ")
         if password != repeat:
             raise CommandError("Passwords do not match.")
         user = User(username=email, email=email, first_name=options["first_name"], last_name=options["last_name"], role=User.Role.OWNER)
-        validate_password(password, user)
-        User.objects.create_superuser(username=email, email=email, password=password, first_name=user.first_name, last_name=user.last_name, role=User.Role.OWNER)
+        try:
+            user.full_clean(exclude=['password'])
+            validate_password(password, user)
+        except ValidationError as exc:
+            raise CommandError(' '.join(exc.messages)) from exc
+        with transaction.atomic():
+            if User.objects.filter(role=User.Role.OWNER).exists():
+                raise CommandError("An owner account already exists.")
+            user.set_password(password)
+            user.save()
+            audit(user, 'owner_initialized', user)
         self.stdout.write(self.style.SUCCESS("Owner account created."))

@@ -9,7 +9,17 @@ from . import pos_views as pos
 from . import content_views as content
 from . import report_views,staff_views
 
+from . import inventory_views as inventory
+from . import setup_views, opening_stock
+
 urlpatterns = [
+    path('clinic/setup/', setup_views.setup, name='clinic-setup'),
+    path('clinic/setup/opening/', opening_stock.opening, name='opening-import'),
+    path('clinic/reservations/', inventory.reservations, name='stock-holds'),
+    path('clinic/products/<int:pk>/holds/', inventory.reservations, name='product-holds'),
+    path('clinic/products/<int:pk>/holds/<int:hold_id>/release/', inventory.release, name='release-hold'),
+    path('clinic/inventory/review/', inventory.reviews, name='inventory-review'),
+    path('clinic/inventory/review/<int:pk>/', inventory.reviews, name='review-detail'),
     path('clinic/staff/', staff_views.staff_accounts, name='staff-accounts'),
     path('clinic/staff/<int:pk>/state/', staff_views.staff_state, name='staff-state'),
     path('account/password/', staff_views.change_password, name='account-password'),

@@ -20,7 +20,7 @@ class SaleForm(forms.Form):
 
 class ProductChoice(forms.ModelChoiceField):
     def label_from_instance(self,p):
-        return f'{p.sku} · {p.name} {p.color} {p.size} · ₱{p.price} · '+('Made to order' if p.available_to_order else f'{p.stock_quantity} in stock')
+        return f'{p.sku} · {p.name} {p.color} {p.size} · ₱{p.price} · '+('Made to order' if p.available_to_order else f'{p.available_quantity} available · {p.reserved_quantity} reserved')
 
 class SaleItemForm(forms.Form):
     product=ProductChoice(queryset=Product.objects.filter(active=True).filter(Q(catalog_category__active=True)|Q(catalog_category__isnull=True)).order_by('name'))

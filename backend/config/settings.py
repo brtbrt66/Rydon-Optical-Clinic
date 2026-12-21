@@ -187,3 +187,9 @@ SESSION_SAVE_EVERY_REQUEST = False
 CSRF_TRUSTED_ORIGINS = [value.strip() for value in os.getenv('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',') if value.strip()]
 if PUBLIC_DOMAIN:
     CSRF_TRUSTED_ORIGINS.append('https://' + PUBLIC_DOMAIN)
+
+# Server-side only. An owner must explicitly request each inventory review.
+GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '').strip()
+GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-3.1-flash-lite').strip()
+if not 1 <= RYDON_SLOT_MINUTES <= 600:
+    raise ImproperlyConfigured('RYDON_SLOT_MINUTES must fit within clinic hours.')

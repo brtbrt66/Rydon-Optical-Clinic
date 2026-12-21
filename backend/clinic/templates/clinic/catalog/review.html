@@ -1,0 +1,32 @@
+{% extends 'clinic/catalog/base.html' %}
+{% block title %}Inventory review · Rydon{% endblock %}
+{% block catalog_content %}
+<p class="eyebrow">OWNER / DECISION SUPPORT</p><h1>Inventory review</h1>
+<section class="appointment-card"><h2>{{ count }} current flags</h2>
+<p>Frames and contact lenses with a positive target appear when available units reach the minimum or exceed the target. Made-to-order lenses are excluded. Missing sales history is never estimated.</p>
+{% if count %}<form method="post" class="appointment-filters">{% csrf_token %}
+<label>Batch of up to 25 <select name="batch">{% for n in batches %}<option>{{ n }}</option>{% endfor %}</select></label>
+<button class="outline-button" name="action" value="local">Run local review</button>
+{% if configured %}<button class="primary-button" name="action" value="gemini">Prioritize with Gemini</button>{% endif %}
+</form>{% endif %}
+{% if configured %}<p>Gemini receives product types, counts, thresholds and 30-day sales totals only. It ranks flags and selects a reason. The clinic system supplies the figures.</p>
+{% else %}<p class="notice">Gemini is not configured. Local review is available without an API key.</p>{% endif %}
+</section>
+{% if review %}
+<section class="appointment-card"><h2>Review #{{ review.pk }} · {% if review.source == 'gemini' %}Gemini · {{ review.model_name }}{% elif review.source == 'fallback' %}Gemini unavailable · Local rules used{% else %}Local rules{% endif %}</h2>
+<p>{{ review.created_at|date:'M j, Y · g:i A' }} · Saved snapshot. Decisions never purchase products or change stock.</p>
+{% for row in review.rows %}
+<article><h3>{{ forloop.counter }}. {{ row.sku }} · {% if row.flag == 'excess' %}Review excess{% else %}Review replenishment{% endif %}</h3>
+<p>{{ row.explanation }} {% if row.flag == 'replenish' %}Consider {{ row.gap }} units to reach target.{% endif %}</p>
+<div class="table-scroll"><table><thead><tr><th>On hand</th><th>Reserved</th><th>Available</th><th>Minimum</th><th>Target</th><th>Sold in 30 days</th></tr></thead>
+<tbody><tr><td>{{ row.on_hand }}</td><td>{{ row.reserved }}</td><td>{{ row.available }}</td><td>{{ row.minimum }}</td><td>{{ row.target }}</td><td>{{ row.units_30d }}</td></tr></tbody></table></div>
+{% if row.decision %}<p class="notice">{{ row.decision.action|capfirst }} · {{ row.decision.created_at|date:'M j, Y · g:i A' }} · {{ row.decision.note }}</p>
+{% else %}<form method="post" action="{% url 'review-detail' review.pk %}" class="appointment-filters">{% csrf_token %}
+<input type="hidden" name="product" value="{{ row.product_id }}"><label>Plan (required for override) <input maxlength="300" name="note"></label>
+<button class="primary-button" name="action" value="accept">Accept</button>
+<button class="outline-button" name="action" value="dismiss">Dismiss</button>
+<button class="outline-button" name="action" value="override">Override</button></form>{% endif %}
+</article>{% endfor %}</section>
+<details><summary>Recent reviews</summary>{% for item in previous %}<p><a href="{% url 'review-detail' item.pk %}">#{{ item.pk }} · {{ item.created_at }} · {{ item.source }}</a></p>{% endfor %}</details>
+{% endif %}
+{% endblock %}

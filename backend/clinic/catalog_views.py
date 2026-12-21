@@ -27,9 +27,9 @@ def products(request):
         query=query.filter(active=True)
         if status=='draft': query=query.filter(published=False)
         elif status=='published': query=query.filter(published=True)
-        elif status=='low': query=query.exclude(category='prescription_lens').filter(stock_quantity__lte=F('reorder_minimum'))
+        elif status=='low': query=query.exclude(category='prescription_lens').filter(stock_quantity__lte=F('reorder_minimum') + F('reserved_quantity'))
     params=request.GET.copy();params.pop('page',None)
-    return render(request,'clinic/catalog/products.html',page_context(request,page=Paginator(query,15).get_page(request.GET.get('page')),categories=ProductCategory.objects.all(),q=q,selected_category=category,status=status,filter_query=params.urlencode(),product_count=Product.objects.filter(active=True).count(),category_count=ProductCategory.objects.filter(active=True).count(),low_count=Product.objects.filter(active=True).exclude(category='prescription_lens').filter(stock_quantity__lte=F('reorder_minimum')).count()))
+    return render(request,'clinic/catalog/products.html',page_context(request,page=Paginator(query,15).get_page(request.GET.get('page')),categories=ProductCategory.objects.all(),q=q,selected_category=category,status=status,filter_query=params.urlencode(),product_count=Product.objects.filter(active=True).count(),category_count=ProductCategory.objects.filter(active=True).count(),low_count=Product.objects.filter(active=True).exclude(category='prescription_lens').filter(stock_quantity__lte=F('reorder_minimum') + F('reserved_quantity')).count()))
 
 @role_page('owner')
 def product_edit(request,pk=None):
@@ -97,7 +97,7 @@ def catalog(request):
             if values.get(name): products=products.filter(**{lookup:values[name]})
         for name,lookup in [('min_price','price__gte'),('max_price','price__lte')]:
             if values.get(name) is not None: products=products.filter(**{lookup:values[name]})
-        if values['available']: products=products.filter(Q(stock_quantity__gt=0)|Q(category='prescription_lens'))
+        if values['available']: products=products.filter(Q(stock_quantity__gt=F('reserved_quantity'))|Q(category='prescription_lens'))
         products=products.order_by({'price_low':'price','price_high':'-price','newest':'-created_at'}.get(values['sort'],'name'),'pk')
     else: products=products.none()
     params=request.GET.copy();params.pop('page',None)
