@@ -1,0 +1,58 @@
+name: Isolated quality measurements
+on:
+  push:
+    branches: [qa/rydon-20261222]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mysql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ephemeral-ci-only
+          MYSQL_DATABASE: rydon
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pephemeral-ci-only"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DJANGO_DEBUG: '1'
+      PYTHONPATH: ../.ci
+      DB_ENGINE: mysql
+      DB_NAME: rydon
+      DB_USER: root
+      DB_PASSWORD: ephemeral-ci-only
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Collect static files and check migrations
+        run: |
+          python manage.py collectstatic --noinput
+          python manage.py makemigrations --check --dry-run
+          python manage.py migrate --noinput
+          python manage.py check
+      - name: Django workloads with MySQL 8.4
+        run: |
+          python -c 'import os;print("CORES",os.cpu_count())'
+          python manage.py test quality_workload --noinput
+      - name: Browser compatibility and responsive smoke checks
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium firefox webkit
+          python manage.py test quality_browser --noinput
