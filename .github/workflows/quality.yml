@@ -50,9 +50,13 @@ jobs:
       - name: Django workloads with MySQL 8.4
         run: |
           python -c 'import os;print("CORES",os.cpu_count())'
+          python manage.py test quality_cases --noinput
+          python -c "import json; x=json.load(open('chapter-results.json'));print('CHAPTER',json.dumps({k:v['status'] for k,v in x['cases'].items()}));print('BALANCES',json.dumps(x['trace']))"
           python manage.py test quality_workload --noinput
       - name: Browser compatibility and responsive smoke checks
         run: |
+          npm install --ignore-scripts --no-save --no-audit axe-core
+          npm list axe-core
           pip install playwright
           python -m playwright install --with-deps chromium firefox webkit
           python manage.py test quality_browser --noinput
